@@ -1363,20 +1363,27 @@ function renderHeroSlider() {
 
   if (!wrap) return;
 
-  if (!heroBanners || !heroBanners.length) {
-    if (headerSection) headerSection.style.display = 'none';
-    wrap.innerHTML = '';
-    if (dotsEl) dotsEl.innerHTML = '';
-    return;
-  }
+  const localHeroBanners = [
+    'images/hero-banner-1.webp',
+    'images/hero-banner-2.webp',
+    'images/hero-banner-3.webp',
+    'images/hero-banner-4.webp'
+  ];
+
+  const activeBanners = (heroBanners && heroBanners.length)
+    ? heroBanners
+    : localHeroBanners.map((url, idx) => ({ id: `local-hero-${idx + 1}`, imageUrl: url }));
 
   if (headerSection) headerSection.style.display = 'block';
 
-  wrap.innerHTML = heroBanners.map((b, idx) => {
+  wrap.innerHTML = activeBanners.map((b, idx) => {
     const hasText = b.tag || b.title || b.subtitle || b.btnText;
+    const fallbackImg = localHeroBanners[idx % localHeroBanners.length];
+    const isBrokenCloudinary = b.imageUrl && String(b.imageUrl).includes('res.cloudinary.com/dympxxkx2/');
+    const resolvedImg = (!b.imageUrl || isBrokenCloudinary) ? fallbackImg : b.imageUrl;
     return `
       <div class="hero-slide ${idx === currentHeroIndex ? 'active' : ''}">
-        <img class="hero-slide-img" src="${b.imageUrl || 'images/hero-banner.webp'}" alt="${escapeHtml(b.title || 'Hero Banner')}" onerror="this.onerror=null; this.src='images/hero-banner.webp';">
+        <img class="hero-slide-img" src="${resolvedImg}" alt="${escapeHtml(b.title || 'Hero Banner')}" onerror="this.onerror=null; this.src='${fallbackImg}';">
         <div class="hero-slide-overlay ${hasText ? '' : 'no-text'}">
           <div class="hero-content">
             ${b.tag ? `<span class="hero-tag">${escapeHtml(b.tag)}</span>` : ''}
@@ -1390,7 +1397,7 @@ function renderHeroSlider() {
   }).join('');
 
   if (dotsEl) {
-    dotsEl.innerHTML = heroBanners.map((_, idx) => `
+    dotsEl.innerHTML = activeBanners.map((_, idx) => `
       <div class="hero-dot ${idx === currentHeroIndex ? 'active' : ''}" onclick="goToHeroSlide(${idx})"></div>
     `).join('');
   }
@@ -1403,8 +1410,8 @@ window.goToHeroSlide = function (index) {
 };
 
 function nextHeroSlide() {
-  if (!heroBanners.length) return;
-  currentHeroIndex = (currentHeroIndex + 1) % heroBanners.length;
+  const slideCount = (heroBanners && heroBanners.length) ? heroBanners.length : 4;
+  currentHeroIndex = (currentHeroIndex + 1) % slideCount;
   renderHeroSlider();
 }
 
