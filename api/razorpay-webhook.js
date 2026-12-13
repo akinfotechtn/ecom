@@ -88,29 +88,37 @@ async function handler(req, res) {
     const amountInr = Math.round((Number(payment.amount || 0)) / 100);
 
     // Search existing orders in Firestore to avoid duplicates
-    let matchedDocName = null;
-    try {
-      const listRes = await fetch(`${FIRESTORE_ORDERS_URL}?pageSize=1000`);
-      if (listRes.ok) {
-        const listJson = await listRes.json();
-        const docs = listJson.documents || [];
-        for (const doc of docs) {
-          const f = doc.fields || {};
-          const docId = doc.name.split('/').pop();
-          const docPayId = f.razorpayPaymentId?.stringValue || f.paymentId?.stringValue || '';
-          const docRzpOrdId = f.razorpayOrderId?.stringValue || '';
-          if (
-            (notesOrderId && docId === notesOrderId) ||
-            (docPayId && docPayId === rzpPaymentId) ||
-            (rzpOrderId && docRzpOrdId && docRzpOrdId === rzpOrderId)
-          ) {
-            matchedDocName = doc.name;
-            break;
+    const findMatchingOrderDoc = async () => {
+      try {
+        const listRes = await fetch(`${FIRESTORE_ORDERS_URL}?pageSize=1000`);
+        if (listRes.ok) {
+          const listJson = await listRes.json();
+          const docs = listJson.documents || [];
+          for (const doc of docs) {
+            const f = doc.fields || {};
+            const docId = doc.name.split('/').pop();
+            const docPayId = f.razorpayPaymentId?.stringValue || f.paymentId?.stringValue || '';
+            const docRzpOrdId = f.razorpayOrderId?.stringValue || '';
+            if (
+              (notesOrderId && docId === notesOrderId) ||
+              (docPayId && docPayId === rzpPaymentId) ||
+              (rzpOrderId && docRzpOrdId && docRzpOrdId === rzpOrderId)
+            ) {
+              return doc.name;
+            }
           }
         }
+      } catch (lookupErr) {
+        console.warn('Webhook Firestore lookup error:', lookupErr.message);
       }
-    } catch (lookupErr) {
-      console.warn('Webhook Firestore lookup error:', lookupErr.message);
+      return null;
+    };
+
+    let matchedDocName = await findMatchingOrderDoc();
+    // Wait briefly and re-check so checkout.html finishes saving before creating a fallback order
+    if (!matchedDocName) {
+      await new Promise(resolve => setTimeout(resolve, 3500));
+      matchedDocName = await findMatchingOrderDoc();
     }
 
     if (matchedDocName) {

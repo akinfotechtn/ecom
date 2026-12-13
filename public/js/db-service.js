@@ -1078,6 +1078,20 @@ export class DbService {
 
     // If query was successful, synchronize localOrders by removing deleted ones
     if (querySuccessful) {
+      // Deduplicate webhook fallback orders (AK-WH-*) if a full checkout order exists for the same payment ID
+      const realPaymentIds = new Set(
+        firestoreOrders
+          .filter(o => !o.webhookCreated && !String(o.id || '').startsWith('AK-WH-'))
+          .map(o => String(o.razorpayPaymentId || o.paymentId || '').trim())
+          .filter(Boolean)
+      );
+      firestoreOrders = firestoreOrders.filter(o => {
+        const isWebhookFallback = o.webhookCreated === true || String(o.id || '').startsWith('AK-WH-');
+        if (!isWebhookFallback) return true;
+        const payId = String(o.razorpayPaymentId || o.paymentId || '').trim();
+        return !(payId && realPaymentIds.has(payId));
+      });
+
       firestoreOrders.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
       const firestoreIds = new Set(firestoreOrders.map(o => String(o.id)));
       const syncedLocal = localOrders.filter(o => firestoreIds.has(String(o.id)));
