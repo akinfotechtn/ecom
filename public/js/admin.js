@@ -1383,23 +1383,27 @@ window.updateOrderStatus = async function (orderId, newStatus) {
     renderOrdersTable();
 
     let emailMsg = '';
-    try {
-      const res = await fetch('/api/send-order-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...order,
-          emailType: 'status_update',
-          settings: adminSettings || {}
-        })
-      });
-      const json = await res.json().catch(() => ({}));
-      emailMsg = json.success ? '\n✉️ Status update email sent!' : `\n⚠️ Email not sent: ${json.message || 'Check SMTP settings'}`;
-    } catch (emailErr) {
-      emailMsg = '\n⚠️ Status email request failed.';
+    const shouldSendEmail = confirm(
+      `Order #${orderId} status updated to: ${newStatus}.\n\nDo you want to send a status update email to the customer?`
+    );
+    if (shouldSendEmail) {
+      try {
+        const res = await fetch('/api/send-order-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...order,
+            emailType: 'status_update',
+            settings: adminSettings || {}
+          })
+        });
+        const json = await res.json().catch(() => ({}));
+        emailMsg = json.success ? '\n✉️ Status update email sent!' : `\n⚠️ Email not sent: ${json.message || 'Check SMTP settings'}`;
+      } catch (emailErr) {
+        emailMsg = '\n⚠️ Status email request failed.';
+      }
+      alert(`Order #${orderId}: ${newStatus}${emailMsg}`);
     }
-
-    alert(`Order #${orderId} status updated to: ${newStatus}${emailMsg}`);
   } catch (err) {
     alert(`Failed to update status: ${err.message}`);
   }

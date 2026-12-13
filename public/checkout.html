@@ -1367,6 +1367,17 @@
             email: custEmail || (window.currentUser ? window.currentUser.email : ''),
             contact: custPhone
           },
+          notes: {
+            customerName: custName,
+            phone: custPhone,
+            email: custEmail || (window.currentUser ? window.currentUser.email : ''),
+            address: custAddress.slice(0, 250),
+            city: custCity,
+            state: custState,
+            pincode: custPincode,
+            companyName: custCompanyName,
+            customerGstin: custGstin
+          },
           theme: { color: '#06b6d4' }
         };
 

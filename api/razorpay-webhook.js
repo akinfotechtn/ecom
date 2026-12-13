@@ -146,11 +146,23 @@ async function handler(req, res) {
 
     // Fallback: create order if customer closed browser before checkout.html saved it
     const fallbackOrderId = notesOrderId || `AK-WH-${rzpPaymentId.slice(-8).toUpperCase()}`;
+    const resolvedCustomerName =
+      payment.notes?.customerName ||
+      payment.notes?.name ||
+      payment.card?.name ||
+      (payment.email ? payment.email.split('@')[0] : '') ||
+      'Customer';
     const fallbackOrder = {
       id: fallbackOrderId,
-      customerName: payment.notes?.customerName || 'Razorpay Customer',
-      phone: payment.contact || '',
-      email: payment.email || '',
+      customerName: resolvedCustomerName,
+      phone: payment.notes?.phone || payment.contact || '',
+      email: payment.notes?.email || payment.email || '',
+      address: payment.notes?.address || '',
+      city: payment.notes?.city || '',
+      state: payment.notes?.state || '',
+      pincode: payment.notes?.pincode || '',
+      companyName: payment.notes?.companyName || '',
+      customerGstin: payment.notes?.customerGstin || '',
       paymentMethod: 'ONLINE',
       paymentStatus: 'PAID_ONLINE',
       paymentId: rzpPaymentId,
