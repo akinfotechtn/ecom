@@ -20,7 +20,23 @@ function toFirestoreFields(obj) {
   return fields;
 }
 
-module.exports = async function handler(req, res) {
+async function getRawBody(req) {
+  if (Buffer.isBuffer(req.body)) return req.body.toString('utf8');
+  if (typeof req.body === 'string') return req.body;
+  if (req.rawBody) return Buffer.isBuffer(req.rawBody) ? req.rawBody.toString('utf8') : String(req.rawBody);
+
+  if (req.readable && !req.readableEnded) {
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    }
+    if (chunks.length > 0) return Buffer.concat(chunks).toString('utf8');
+  }
+
+  return JSON.stringify(req.body || {});
+}
+
+async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
@@ -29,9 +45,9 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
-    const signature = req.headers['x-razorpay-signature'] || '';
-    const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
+    const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
+    const signature = String(req.headers['x-razorpay-signature'] || '').trim();
+    const rawBody = await getRawBody(req);
 
     if (!webhookSecret) {
       console.warn('RAZORPAY_WEBHOOK_SECRET is not configured on Vercel.');
@@ -40,15 +56,20 @@ module.exports = async function handler(req, res) {
 
     const expectedSig = crypto
       .createHmac('sha256', webhookSecret)
-      .update(rawBody)
+      .update(rawBody, 'utf8')
       .digest('hex');
 
     if (!signature || signature !== expectedSig) {
+      console.warn('Razorpay webhook signature mismatch.', {
+        hasSignature: !!signature,
+        bodyLength: rawBody.length
+      });
       return res.status(400).json({ success: false, message: 'Invalid webhook signature.' });
     }
 
-    const event = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const event = rawBody ? JSON.parse(rawBody) : (req.body || {});
     const eventType = event.event || '';
+    console.log('Razorpay webhook received:', eventType);
 
     if (eventType !== 'payment.captured' && eventType !== 'order.paid') {
       return res.status(200).json({ success: true, ignored: true, event: eventType });
@@ -56,6 +77,7 @@ module.exports = async function handler(req, res) {
 
     const payment = event.payload?.payment?.entity;
     if (!payment || !payment.id) {
+      console.warn('Razorpay webhook missing payment entity:', eventType);
       return res.status(200).json({ success: true, ignored: true, reason: 'No payment entity' });
     }
 
@@ -91,7 +113,6 @@ module.exports = async function handler(req, res) {
     }
 
     if (matchedDocName) {
-      // Update existing order with verified Razorpay Payment ID
       const patchFields = {
         razorpayPaymentId: rzpPaymentId,
         paymentId: rzpPaymentId,
@@ -101,11 +122,16 @@ module.exports = async function handler(req, res) {
       const maskParams = Object.keys(patchFields)
         .map(k => `updateMask.fieldPaths=${encodeURIComponent(k)}`)
         .join('&');
-      await fetch(`https://firestore.googleapis.com/v1/${matchedDocName}?${maskParams}`, {
+      const patchRes = await fetch(`https://firestore.googleapis.com/v1/${matchedDocName}?${maskParams}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fields: toFirestoreFields(patchFields) })
       });
+      if (!patchRes.ok) {
+        console.error('Webhook Firestore PATCH failed:', patchRes.status, await patchRes.text());
+      } else {
+        console.log('Razorpay webhook verified & updated order:', matchedDocName.split('/').pop(), rzpPaymentId);
+      }
       return res.status(200).json({ success: true, action: 'updated', paymentId: rzpPaymentId });
     }
 
@@ -128,19 +154,32 @@ module.exports = async function handler(req, res) {
       status: 'PROCESSING',
       webhookCreated: true,
       webhookVerified: true,
+      webhookVerifiedAt: new Date().toISOString(),
       createdAt: new Date().toISOString()
     };
 
-    await fetch(`${FIRESTORE_ORDERS_URL}?documentId=${encodeURIComponent(fallbackOrderId)}`, {
+    const createRes = await fetch(`${FIRESTORE_ORDERS_URL}?documentId=${encodeURIComponent(fallbackOrderId)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fields: toFirestoreFields(fallbackOrder) })
     });
+    if (!createRes.ok) {
+      console.error('Webhook Firestore POST failed:', createRes.status, await createRes.text());
+    } else {
+      console.log('Razorpay webhook created fallback order:', fallbackOrderId, rzpPaymentId);
+    }
 
     return res.status(200).json({ success: true, action: 'created_fallback', orderId: fallbackOrderId, paymentId: rzpPaymentId });
   } catch (err) {
     console.error('Razorpay webhook error:', err);
     return res.status(500).json({ success: false, message: err.message || String(err) });
   }
+}
+
+handler.config = {
+  api: {
+    bodyParser: false
+  }
 };
 
+module.exports = handler;
