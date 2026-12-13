@@ -2029,6 +2029,23 @@ app.post('/api/send-order-email', async (req, res) => {
       `;
     }).join('');
 
+    const isStatusUpdate = order.emailType === 'status_update';
+    const currentStatus = String(order.status || 'PROCESSING').toUpperCase();
+    if (isStatusUpdate && transporter) {
+      const custName = order.customerName || order.name || order.fullName || 'Customer';
+      const statusSubject = `📦 Order #${order.id} Status Update: ${currentStatus} - AK Infotech`;
+      const statusHtml = `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff;">
+          <h2 style="color: #0ea5e9; margin: 0 0 8px 0;">AK INFOTECH - Order Status Update</h2>
+          <p>Hello <strong>${escapeHtml(custName)}</strong>, your order <strong>#${escapeHtml(order.id)}</strong> status is now: <strong>${escapeHtml(currentStatus)}</strong>.</p>
+          ${order.awbCode ? `<p><strong>Courier:</strong> ${escapeHtml(order.courierName || 'Courier')} | <strong>AWB:</strong> ${escapeHtml(order.awbCode)}</p>` : ''}
+          ${(order.razorpayPaymentId || order.paymentId) ? `<p><strong>Razorpay Payment ID:</strong> <code>${escapeHtml(order.razorpayPaymentId || order.paymentId)}</code></p>` : ''}
+        </div>
+      `;
+      await transporter.sendMail({ from: sender, to: recipients, subject: statusSubject, html: statusHtml });
+      return res.json({ success: true, message: `Status update email (${currentStatus}) sent to ${recipients}` });
+    }
+
     const emailSubject = `🎉 New Order Placed: ${order.id} (₹${(order.finalTotal || 0).toLocaleString('en-IN')})`;
     const emailBody = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff;">
@@ -2056,11 +2073,19 @@ app.post('/api/send-order-email', async (req, res) => {
             <td style="padding: 6px 0; color: #64748b;"><strong>Payment Status:</strong></td>
             <td style="padding: 6px 0; text-align: right;">${order.paymentStatus || 'PENDING'}</td>
           </tr>
+          ${(order.razorpayPaymentId || order.paymentId) ? `
+          <tr>
+            <td style="padding: 6px 0; color: #64748b;"><strong>Razorpay Payment ID:</strong></td>
+            <td style="padding: 6px 0; text-align: right; font-family: monospace; font-weight: bold;">${escapeHtml(order.razorpayPaymentId || order.paymentId)}</td>
+          </tr>
+          ` : ''}
         </table>
 
         <h3 style="color: #0f172a; margin-top: 0; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;">Customer Details</h3>
         <p style="font-size: 0.9rem; line-height: 1.5; color: #334155; margin: 0 0 20px 0;">
-          <strong>Name:</strong> ${order.customerName || order.name || 'N/A'}<br>
+          <strong>Name:</strong> ${escapeHtml(order.customerName || order.name || 'N/A')}<br>
+          ${order.companyName ? `<strong>Company:</strong> ${escapeHtml(order.companyName)}<br>` : ''}
+          ${(order.customerGstin || order.gstin) ? `<strong>GSTIN:</strong> <span style="font-family:monospace; font-weight:bold;">${escapeHtml(order.customerGstin || order.gstin)}</span><br>` : ''}
           <strong>Phone:</strong> ${order.phone || order.custPhone || 'N/A'}<br>
           <strong>Email:</strong> ${order.email || 'N/A'}<br>
           <strong>Address:</strong> ${order.address || ''}, ${order.city || ''}, ${order.state || ''} - ${order.pincode || ''}

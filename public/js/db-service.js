@@ -834,10 +834,40 @@ export class DbService {
     // Store in local storage first (instant & resilient)
     this.saveOrderToLocalStorage(fullOrder);
 
+    let firestoreSaved = false;
     try {
-      await this._withTimeout(setDoc(doc(db, "orders", orderId), fullOrder), 5000, null);
+      const sentinel = Symbol('timeout');
+      const res = await this._withTimeout(
+        setDoc(doc(db, "orders", orderId), fullOrder).then(() => true),
+        8000,
+        sentinel
+      );
+      if (res === true) firestoreSaved = true;
     } catch (err) {
       console.warn("Firestore setDoc order failed:", err);
+    }
+
+    // Reliable REST API fallback if Firestore SDK timed out or failed
+    if (!firestoreSaved) {
+      try {
+        const restPayload = { fields: this._toFirestoreRestFields(fullOrder) };
+        const restRes = await fetch(
+          `https://firestore.googleapis.com/v1/projects/ecom-33627/databases/(default)/documents/orders?documentId=${encodeURIComponent(orderId)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: true,
+            body: JSON.stringify(restPayload)
+          }
+        );
+        if (restRes.ok || restRes.status === 409) {
+          firestoreSaved = true;
+        } else {
+          console.warn("Firestore REST createOrder failed:", restRes.status);
+        }
+      } catch (restErr) {
+        console.warn("Firestore REST createOrder error:", restErr);
+      }
     }
 
     // Auto-clean cart from Firestore immediately upon order creation to save storage space
@@ -884,7 +914,9 @@ export class DbService {
       return allOrders.filter(o =>
         (o.id && String(o.id).toUpperCase() === cleanStr) ||
         (o.phone && String(o.phone).includes(queryStr.trim())) ||
-        (o.razorpayOrderId && String(o.razorpayOrderId).toUpperCase() === cleanStr)
+        (o.razorpayOrderId && String(o.razorpayOrderId).toUpperCase() === cleanStr) ||
+        (o.razorpayPaymentId && String(o.razorpayPaymentId).toUpperCase() === cleanStr) ||
+        (o.paymentId && String(o.paymentId).toUpperCase() === cleanStr)
       );
     } catch (err) {
       return [];
@@ -933,30 +965,60 @@ export class DbService {
     return filtered;
   }
 
+  static _toFirestoreRestValue(val) {
+    if (val === null || val === undefined) return { nullValue: null };
+    if (typeof val === 'boolean') return { booleanValue: val };
+    if (typeof val === 'number') {
+      if (!Number.isFinite(val)) return { integerValue: '0' };
+      return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+    }
+    if (typeof val === 'string') return { stringValue: val };
+    if (Array.isArray(val)) {
+      return { arrayValue: { values: val.map(v => this._toFirestoreRestValue(v)) } };
+    }
+    if (typeof val === 'object') {
+      return { mapValue: { fields: this._toFirestoreRestFields(val) } };
+    }
+    return { stringValue: String(val) };
+  }
+
+  static _toFirestoreRestFields(obj) {
+    const fields = {};
+    if (!obj || typeof obj !== 'object') return fields;
+    for (const [k, v] of Object.entries(obj)) {
+      if (v === undefined) continue;
+      fields[k] = this._toFirestoreRestValue(v);
+    }
+    return fields;
+  }
+
+  static _parseFirestoreRestValue(val) {
+    if (!val || typeof val !== 'object') return val;
+    if (val.stringValue !== undefined) return val.stringValue;
+    if (val.integerValue !== undefined) return parseInt(val.integerValue, 10);
+    if (val.doubleValue !== undefined) return parseFloat(val.doubleValue);
+    if (val.booleanValue !== undefined) return val.booleanValue;
+    if (val.timestampValue !== undefined) return val.timestampValue;
+    if (val.nullValue !== undefined) return null;
+    if (val.arrayValue !== undefined) {
+      return (val.arrayValue.values || []).map(v => this._parseFirestoreRestValue(v));
+    }
+    if (val.mapValue !== undefined) {
+      const obj = {};
+      for (const [k, v] of Object.entries(val.mapValue.fields || {})) {
+        obj[k] = this._parseFirestoreRestValue(v);
+      }
+      return obj;
+    }
+    return val;
+  }
+
   static _parseFirestoreRestDoc(doc) {
     if (!doc || !doc.fields) return null;
     const fields = doc.fields;
     const obj = { id: doc.name.split('/').pop() };
     for (const [key, val] of Object.entries(fields)) {
-      if (val.stringValue !== undefined) obj[key] = val.stringValue;
-      else if (val.integerValue !== undefined) obj[key] = parseInt(val.integerValue);
-      else if (val.doubleValue !== undefined) obj[key] = parseFloat(val.doubleValue);
-      else if (val.booleanValue !== undefined) obj[key] = val.booleanValue;
-      else if (val.arrayValue !== undefined) {
-        obj[key] = (val.arrayValue.values || []).map(v => {
-          if (v.mapValue && v.mapValue.fields) {
-            const item = {};
-            for (const [k2, v2] of Object.entries(v.mapValue.fields)) {
-              if (v2.stringValue !== undefined) item[k2] = v2.stringValue;
-              else if (v2.integerValue !== undefined) item[k2] = parseInt(v2.integerValue);
-              else if (v2.doubleValue !== undefined) item[k2] = parseFloat(v2.doubleValue);
-              else if (v2.booleanValue !== undefined) item[k2] = v2.booleanValue;
-            }
-            return item;
-          }
-          return v.stringValue || v.integerValue || v;
-        });
-      }
+      obj[key] = this._parseFirestoreRestValue(val);
     }
     return obj;
   }
@@ -978,22 +1040,36 @@ export class DbService {
       console.warn("Firestore SDK getOrders failed:", err.message);
     }
 
-    // 2. If SDK timed out or failed, query Firestore REST API directly (100% reliable)
+    // 2. If SDK timed out or failed, query Firestore REST API directly with full pagination
     if (!querySuccessful) {
       try {
-        const res = await fetch("https://firestore.googleapis.com/v1/projects/ecom-33627/databases/(default)/documents/orders");
-        if (res.ok) {
-          const json = await res.json();
-          if (json.documents && Array.isArray(json.documents)) {
-            firestoreOrders = json.documents.map(d => this._parseFirestoreRestDoc(d)).filter(Boolean);
+        let allRestDocs = [];
+        let pageToken = '';
+        let safetyCounter = 0;
+        do {
+          const url = `https://firestore.googleapis.com/v1/projects/ecom-33627/databases/(default)/documents/orders?pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+          const res = await fetch(url);
+          if (res.ok) {
+            const json = await res.json();
+            if (json.documents && Array.isArray(json.documents)) {
+              const parsed = json.documents.map(d => this._parseFirestoreRestDoc(d)).filter(Boolean);
+              allRestDocs.push(...parsed);
+            }
+            pageToken = json.nextPageToken || '';
+            querySuccessful = true;
+          } else if (res.status === 404) {
+            // 404 from Firestore REST API means the collection has 0 documents (empty collection)
+            allRestDocs = [];
+            pageToken = '';
+            querySuccessful = true;
           } else {
-            firestoreOrders = [];
+            pageToken = '';
           }
-          querySuccessful = true;
-        } else if (res.status === 404) {
-          // 404 from Firestore REST API means the collection has 0 documents (empty collection)
-          firestoreOrders = [];
-          querySuccessful = true;
+          safetyCounter++;
+        } while (pageToken && safetyCounter < 10);
+
+        if (querySuccessful) {
+          firestoreOrders = allRestDocs;
         }
       } catch (restErr) {
         console.warn("Firestore REST getOrders failed:", restErr);
@@ -1002,6 +1078,7 @@ export class DbService {
 
     // If query was successful, synchronize localOrders by removing deleted ones
     if (querySuccessful) {
+      firestoreOrders.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
       const firestoreIds = new Set(firestoreOrders.map(o => String(o.id)));
       const syncedLocal = localOrders.filter(o => firestoreIds.has(String(o.id)));
       if (syncedLocal.length !== localOrders.length) {

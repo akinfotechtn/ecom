@@ -52,6 +52,10 @@
     {
       "source": "/api/products/import-json",
       "destination": "/api/sync-products.js"
+    },
+    {
+      "source": "/api/razorpay-webhook",
+      "destination": "/api/razorpay-webhook.js"
     }
   ]
 }

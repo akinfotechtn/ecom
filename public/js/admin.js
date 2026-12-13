@@ -1371,12 +1371,35 @@ window.shipOrderViaShiprocket = async function (orderId) {
 
 window.updateOrderStatus = async function (orderId, newStatus) {
   try {
-    const order = adminOrders.find(o => o.id === orderId);
-    if (order) {
-      order.status = newStatus;
-      await DbService.createOrder(order);
-      alert(`Order #${orderId} status updated to: ${newStatus}`);
+    const order = adminOrders.find(o => String(o.id) === String(orderId));
+    if (!order) return;
+    order.status = newStatus;
+    order.updatedAt = new Date().toISOString();
+
+    await DbService.updateOrder(orderId, { status: newStatus, updatedAt: order.updatedAt });
+    if (typeof DbService.saveOrderToLocalStorage === 'function') {
+      DbService.saveOrderToLocalStorage(order);
     }
+    renderOrdersTable();
+
+    let emailMsg = '';
+    try {
+      const res = await fetch('/api/send-order-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...order,
+          emailType: 'status_update',
+          settings: adminSettings || {}
+        })
+      });
+      const json = await res.json().catch(() => ({}));
+      emailMsg = json.success ? '\n✉️ Status update email sent!' : `\n⚠️ Email not sent: ${json.message || 'Check SMTP settings'}`;
+    } catch (emailErr) {
+      emailMsg = '\n⚠️ Status email request failed.';
+    }
+
+    alert(`Order #${orderId} status updated to: ${newStatus}${emailMsg}`);
   } catch (err) {
     alert(`Failed to update status: ${err.message}`);
   }
@@ -2002,6 +2025,84 @@ window.filterOrdersByStatus = function (status, btn) {
   renderOrdersTable();
 };
 
+window.applyOrderFilters = function () {
+  renderOrdersTable();
+};
+
+window.clearOrderFilters = function () {
+  const searchEl = document.getElementById('orderSearchInput');
+  const fieldEl = document.getElementById('orderSearchField');
+  const payEl = document.getElementById('orderPaymentFilter');
+  const fromEl = document.getElementById('orderDateFrom');
+  const toEl = document.getElementById('orderDateTo');
+  if (searchEl) searchEl.value = '';
+  if (fieldEl) fieldEl.value = 'all';
+  if (payEl) payEl.value = 'ALL';
+  if (fromEl) fromEl.value = '';
+  if (toEl) toEl.value = '';
+  renderOrdersTable();
+};
+
+function _orderMatchesFilters(o, rawQuery, field, payFilter, dateFrom, dateTo) {
+  if (payFilter && payFilter !== 'ALL') {
+    const pm = String(o.paymentMethod || 'COD').toUpperCase();
+    if (pm !== payFilter) return false;
+  }
+
+  if (dateFrom || dateTo) {
+    const created = o.createdAt ? new Date(o.createdAt) : null;
+    if (!created || isNaN(created.getTime())) return false;
+    const yyyy = created.getFullYear();
+    const mm = String(created.getMonth() + 1).padStart(2, '0');
+    const dd = String(created.getDate()).padStart(2, '0');
+    const localDateStr = `${yyyy}-${mm}-${dd}`;
+    if (dateFrom && localDateStr < dateFrom) return false;
+    if (dateTo && localDateStr > dateTo) return false;
+  }
+
+  if (!rawQuery) return true;
+  const q = rawQuery.toLowerCase();
+  const qDigits = rawQuery.replace(/\D/g, '');
+
+  const custName = String(o.name || o.customerName || o.fullName || o.custName || '').toLowerCase();
+  const companyName = String(o.companyName || '').toLowerCase();
+  const custGstin = String(o.customerGstin || o.gstin || '').toLowerCase();
+  const custPhoneRaw = String(o.phone || o.custPhone || '').toLowerCase();
+  const custPhoneDigits = custPhoneRaw.replace(/\D/g, '');
+  const custEmail = String(o.email || o.userEmail || o.customerEmail || '').toLowerCase();
+  const payId = String(o.razorpayPaymentId || o.paymentId || '').toLowerCase();
+  const rzpOrdId = String(o.razorpayOrderId || '').toLowerCase();
+  const orderId = String(o.id || '').toLowerCase();
+  const productText = Array.isArray(o.items)
+    ? o.items.map(it => `${it.productName || it.name || ''} ${it.brand || ''} ${it.id || ''} ${it.notes || it.itemNotes || ''}`).join(' ').toLowerCase()
+    : '';
+  const addressText = `${o.address || o.street || ''} ${o.city || ''} ${o.state || ''} ${o.pincode || ''} ${o.cityState || ''} ${o.shiprocketOrderId || ''} ${o.awbCode || ''}`.toLowerCase();
+
+  if (field === 'name') return custName.includes(q) || companyName.includes(q);
+  if (field === 'phone') {
+    return custPhoneRaw.includes(q) || (qDigits.length >= 3 && custPhoneDigits.includes(qDigits));
+  }
+  if (field === 'email') return custEmail.includes(q);
+  if (field === 'paymentId') return payId.includes(q) || rzpOrdId.includes(q);
+  if (field === 'orderId') return orderId.includes(q);
+  if (field === 'product') return productText.includes(q);
+
+  // 'all'
+  return (
+    orderId.includes(q) ||
+    custName.includes(q) ||
+    custPhoneRaw.includes(q) ||
+    (qDigits.length >= 3 && custPhoneDigits.includes(qDigits)) ||
+    custEmail.includes(q) ||
+    custGstin.includes(q) ||
+    companyName.includes(q) ||
+    payId.includes(q) ||
+    rzpOrdId.includes(q) ||
+    productText.includes(q) ||
+    addressText.includes(q)
+  );
+}
+
 function renderOrdersTable() {
   const container = document.getElementById('adminOrdersContainer');
 
@@ -2050,9 +2151,31 @@ function renderOrdersTable() {
     });
   }
 
+  // Apply Search, Payment Method & Date Range filters
+  const rawQuery = (document.getElementById('orderSearchInput')?.value || '').trim();
+  const searchField = document.getElementById('orderSearchField')?.value || 'all';
+  const payFilter = document.getElementById('orderPaymentFilter')?.value || 'ALL';
+  const dateFrom = document.getElementById('orderDateFrom')?.value || '';
+  const dateTo = document.getElementById('orderDateTo')?.value || '';
+  const hasExtraFilter = !!(rawQuery || (payFilter && payFilter !== 'ALL') || dateFrom || dateTo);
+
+  const statusMatchedCount = visibleOrders.length;
+  if (hasExtraFilter) {
+    visibleOrders = visibleOrders.filter(o => _orderMatchesFilters(o, rawQuery, searchField, payFilter, dateFrom, dateTo));
+  }
+
+  const filterResultEl = document.getElementById('orderFilterResultCount');
+  if (filterResultEl) {
+    filterResultEl.textContent = hasExtraFilter
+      ? `Showing ${visibleOrders.length} of ${statusMatchedCount} matching order(s)`
+      : `Showing ${visibleOrders.length} order(s)`;
+  }
+
   if (!visibleOrders.length) {
     if (container) {
-      container.innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-muted); background:#f8fafc; border-radius:12px; border:2px dashed var(--border-color);">📭 No ${selectedOrderStatusFilter.toLowerCase()} orders found.</div>`;
+      container.innerHTML = hasExtraFilter
+        ? `<div style="text-align:center; padding:40px; color:var(--text-muted); background:#f8fafc; border-radius:12px; border:2px dashed var(--border-color);">🔍 No orders match your current search/filter criteria.<br><button class="pill-btn" onclick="clearOrderFilters()" style="margin-top:12px;">✕ Clear Filters</button></div>`
+        : `<div style="text-align:center; padding:40px; color:var(--text-muted); background:#f8fafc; border-radius:12px; border:2px dashed var(--border-color);">📭 No ${selectedOrderStatusFilter.toLowerCase()} orders found.</div>`;
     }
     return;
   }
@@ -2110,6 +2233,8 @@ function renderOrdersTable() {
 
       const orderIdStr = escapeHtml(o.id || 'N/A');
       const custName = escapeHtml(o.name || o.customerName || o.fullName || 'Customer');
+      const custCompany = escapeHtml(o.companyName || '');
+      const custGstin = escapeHtml(o.customerGstin || o.gstin || '');
       const custEmail = escapeHtml(o.email || o.userEmail || o.customerEmail || '');
       const custPhone = escapeHtml(o.phone || o.custPhone || 'N/A');
       const fullAddressParts = [];
@@ -2150,6 +2275,10 @@ function renderOrdersTable() {
         : `<div style="font-size:0.85rem; color:var(--text-muted); padding:8px 0;">No items in order</div>`;
 
       const paymentMethodBadge = `<span class="status-badge ${o.paymentMethod === 'ONLINE' ? 'status-online' : 'status-cod'}" style="font-size:0.75rem;">${escapeHtml(o.paymentMethod || 'COD')}</span>`;
+      const rzpPayId = o.razorpayPaymentId || o.paymentId || '';
+      const rzpPayIdBadge = rzpPayId
+        ? `<span style="font-size:0.74rem; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; padding:3px 9px; border-radius:6px; font-family:monospace; font-weight:700;" title="Razorpay Payment ID">💳 ${escapeHtml(rzpPayId)}</span>`
+        : '';
 
       cardsHtml.push(`
         <div class="order-card">
@@ -2157,6 +2286,7 @@ function renderOrdersTable() {
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
               <span style="font-size:1.1rem; font-weight:800; color:var(--text-dark);">${orderIdStr}</span>
               ${paymentMethodBadge}
+              ${rzpPayIdBadge}
               ${srBadgeHtml}
             </div>
             <div style="font-size:0.85rem; color:var(--text-muted); font-weight:700;">
@@ -2171,6 +2301,16 @@ function renderOrdersTable() {
                 <span class="icon">👤</span>
                 <div><strong>${custName}</strong></div>
               </div>
+              ${custCompany ? `
+              <div class="order-info-item">
+                <span class="icon">🏢</span>
+                <div style="font-size:0.82rem; font-weight:700; color:#0f172a;">${custCompany}</div>
+              </div>` : ''}
+              ${custGstin ? `
+              <div class="order-info-item">
+                <span class="icon">🧾</span>
+                <div style="font-size:0.78rem; font-family:monospace; font-weight:700; color:#0369a1; background:#e0f2fe; padding:2px 6px; border-radius:4px;">GSTIN: ${custGstin}</div>
+              </div>` : ''}
               ${custEmail ? `
               <div class="order-info-item">
                 <span class="icon">📧</span>
@@ -2202,6 +2342,12 @@ function renderOrdersTable() {
                   <span>Total Amount (incl. Tax)</span>
                   <span style="color:var(--accent-blue); font-size:1.15rem;">₹${totalAmt.toLocaleString('en-IN')}</span>
                 </div>
+                ${rzpPayId ? `
+                  <div class="order-summary-row" style="font-size:0.78rem; color:#15803d; font-weight:700; margin-top:6px; border-top:1px dashed #bbf7d0; padding-top:6px;">
+                    <span>Razorpay Payment ID:</span>
+                    <span style="font-family:monospace; user-select:all;">${escapeHtml(rzpPayId)}</span>
+                  </div>
+                ` : ''}
                 ${o.paymentMethod === 'COD' ? `
                   <div class="order-summary-row" style="font-size:0.8rem; color:#b45309; font-weight:700; margin-top:6px; border-top:1px dashed #bae6fd; padding-top:6px;">
                     <span>Paid Advance:</span>
@@ -2228,6 +2374,14 @@ function renderOrdersTable() {
                     ${['PROCESSING', 'SHIPPED', 'OUT FOR DELIVERY', 'DELIVERED', 'CANCELLED'].map(s => `<option value="${s}"${(o.status || 'PROCESSING') === s ? ' selected' : ''}>${s}</option>`).join('')}
                   </select>
                 </div>
+                ${(() => {
+                  const cleanWaPhone = String(o.phone || o.custPhone || '').replace(/\D/g, '');
+                  const waTarget = cleanWaPhone.length === 10 ? `91${cleanWaPhone}` : cleanWaPhone;
+                  const waText = `Hello ${o.customerName || o.name || 'Customer'}, update on your AK Infotech order #${o.id}: Status is now *${orderStatus}*${o.awbCode ? ` (AWB: ${o.awbCode} via ${o.courierName || 'Courier'})` : ''}.`;
+                  return waTarget
+                    ? `<a href="https://wa.me/${waTarget}?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener" class="hero-btn" style="margin-top:8px; background:#22c55e; color:#fff; padding:7px 12px; font-size:0.78rem; border-radius:var(--radius-sm); text-decoration:none; display:block; text-align:center; font-weight:700;">💬 Notify Status on WhatsApp</a>`
+                    : '';
+                })()}
               </div>
               <div style="margin-top:16px; border-top:1px solid var(--border-color); padding-top:16px;">
                 <label style="font-size:0.75rem; font-weight:800; color:var(--text-muted); display:block; margin-bottom:8px; text-transform:uppercase;">Shiprocket Integration</label>

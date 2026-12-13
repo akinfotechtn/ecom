@@ -24,14 +24,34 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ success: false, message: 'Missing order details.' });
     }
 
-    const settings = order.settings || {};
+    let settings = order.settings || {};
 
-    const smtpHost = settings.smtpHost || process.env.SMTP_HOST || 'smtp.zoho.in';
-    const smtpPort = parseInt(settings.smtpPort || process.env.SMTP_PORT || '465');
-    const smtpUser = settings.smtpUser || process.env.SMTP_USER || 'admin@akinfotechcctv.in';
-    const smtpPass = settings.smtpPass || process.env.SMTP_PASS || '';
-    const rawSender = settings.smtpSender || process.env.SMTP_SENDER || 'AK Infotech';
-    const adminRecipientsStr = settings.smtpRecipients || process.env.SMTP_RECIPIENTS || 'akinfotechtn@gmail.com, admin@akinfotechcctv.in';
+    let smtpHost = settings.smtpHost || process.env.SMTP_HOST || 'smtp.zoho.in';
+    let smtpPort = parseInt(settings.smtpPort || process.env.SMTP_PORT || '465');
+    let smtpUser = settings.smtpUser || process.env.SMTP_USER || 'admin@akinfotechcctv.in';
+    let smtpPass = settings.smtpPass || process.env.SMTP_PASS || '';
+    let rawSender = settings.smtpSender || process.env.SMTP_SENDER || 'AK Infotech';
+    let adminRecipientsStr = settings.smtpRecipients || process.env.SMTP_RECIPIENTS || 'akinfotechtn@gmail.com, admin@akinfotechcctv.in';
+
+    // Server-side fallback: if smtpPass is missing from request & env, read store_config from Firestore REST
+    if (!smtpPass && typeof fetch === 'function') {
+      try {
+        const cfgRes = await fetch('https://firestore.googleapis.com/v1/projects/ecom-33627/databases/(default)/documents/settings/store_config');
+        if (cfgRes.ok) {
+          const cfgJson = await cfgRes.json();
+          const f = cfgJson && cfgJson.fields ? cfgJson.fields : {};
+          const str = (k) => (f[k] && f[k].stringValue !== undefined) ? f[k].stringValue : '';
+          smtpHost = str('smtpHost') || smtpHost;
+          smtpPort = parseInt(str('smtpPort') || (f.smtpPort && f.smtpPort.integerValue) || smtpPort);
+          smtpUser = str('smtpUser') || smtpUser;
+          smtpPass = str('smtpPass') || smtpPass;
+          rawSender = str('smtpSender') || rawSender;
+          adminRecipientsStr = str('smtpRecipients') || adminRecipientsStr;
+        }
+      } catch (cfgErr) {
+        console.warn('Firestore settings fallback error:', cfgErr.message);
+      }
+    }
 
     if (!smtpPass) {
       console.warn("SMTP Password is missing. Cannot send order email.");
@@ -120,6 +140,82 @@ module.exports = async function handler(req, res) {
     }).join('');
 
     const customerName = order.customerName || order.name || order.fullName || 'Customer';
+    const isStatusUpdate = order.emailType === 'status_update';
+    const currentStatus = String(order.status || 'PROCESSING').toUpperCase();
+
+    if (isStatusUpdate) {
+      const statusColors = {
+        PROCESSING: { bg: '#e0f2fe', text: '#0369a1', label: '⏳ Processing' },
+        SHIPPED: { bg: '#dbeafe', text: '#1d4ed8', label: '🚚 Shipped' },
+        'OUT FOR DELIVERY': { bg: '#fef3c7', text: '#b45309', label: '🛵 Out for Delivery' },
+        DELIVERED: { bg: '#dcfce7', text: '#15803d', label: '✅ Delivered' },
+        CANCELLED: { bg: '#fee2e2', text: '#b91c1c', label: '❌ Cancelled' }
+      };
+      const st = statusColors[currentStatus] || { bg: '#f1f5f9', text: '#334155', label: currentStatus };
+      const rzpPayId = order.razorpayPaymentId || order.paymentId || '';
+      const custGstin = order.customerGstin || order.gstin || '';
+      const statusSubject = `📦 Order #${order.id} Status Update: ${currentStatus} - AK Infotech`;
+
+      const statusBody = `
+        <div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; padding: 24px; border: 1px solid #cbd5e1; border-radius: 12px; background: #ffffff;">
+          <div style="text-align: center; border-bottom: 3px solid #0284c7; padding-bottom: 16px; margin-bottom: 24px;">
+            <img src="${SITE_URL}/images/logo.webp" alt="AK Infotech" width="48" height="48" style="max-height: 48px; width: auto; margin-bottom: 6px; display: inline-block;">
+            <h1 style="color: #0284c7; margin: 0 0 4px 0; font-size: 1.5rem;">AK INFOTECH</h1>
+            <p style="color: #64748b; font-size: 0.92rem; margin: 0;">Order Status Notification</p>
+          </div>
+
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 18px; border-radius: 8px; margin-bottom: 20px; text-align: center;">
+            <p style="margin: 0 0 8px 0; color: #334155; font-size: 0.95rem;">Hello <strong>${escapeHtml(customerName)}</strong>, your order <strong>#${escapeHtml(order.id)}</strong> status has been updated:</p>
+            <div style="display: inline-block; background: ${st.bg}; color: ${st.text}; padding: 8px 18px; border-radius: 20px; font-weight: bold; font-size: 1.05rem;">
+              ${escapeHtml(st.label)}
+            </div>
+          </div>
+
+          <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.92rem;">
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;"><strong>Order Reference:</strong></td>
+              <td style="padding: 6px 0; text-align: right; font-weight: bold; color: #0f172a;">#${escapeHtml(order.id)}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;"><strong>Updated On:</strong></td>
+              <td style="padding: 6px 0; text-align: right;">${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
+            </tr>
+            ${rzpPayId ? `
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;"><strong>Razorpay Payment ID:</strong></td>
+              <td style="padding: 6px 0; text-align: right; font-family: monospace; font-weight: bold; color: #0f172a;">${escapeHtml(rzpPayId)}</td>
+            </tr>` : ''}
+            ${custGstin ? `
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;"><strong>Customer GSTIN:</strong></td>
+              <td style="padding: 6px 0; text-align: right; font-family: monospace; font-weight: bold; color: #0f172a;">${escapeHtml(custGstin)}</td>
+            </tr>` : ''}
+            ${order.awbCode ? `
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;"><strong>Courier &amp; AWB:</strong></td>
+              <td style="padding: 6px 0; text-align: right; font-weight: bold; color: #0369a1;">${escapeHtml(order.courierName || 'Courier')} — ${escapeHtml(order.awbCode)}</td>
+            </tr>` : ''}
+          </table>
+
+          <div style="margin-top: 24px; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 18px;">
+            <a href="https://wa.me/919500673207?text=${encodeURIComponent(`Hi AK Infotech, regarding my order #${order.id}`)}" target="_blank" style="display: inline-block; background: #22c55e; color: #ffffff; text-decoration: none; padding: 10px 22px; border-radius: 20px; font-weight: bold; font-size: 0.9rem;">
+              💬 Chat with Support on WhatsApp
+            </a>
+          </div>
+        </div>
+      `;
+
+      const statusInfo = await transporter.sendMail({
+        from: sender,
+        to: recipients,
+        subject: statusSubject,
+        html: statusBody
+      });
+
+      console.log(`✉️ Status update email (${currentStatus}) sent for order ${order.id} to ${recipients}:`, statusInfo.messageId);
+      return res.status(200).json({ success: true, message: `Status update email sent to ${recipients}`, messageId: statusInfo.messageId });
+    }
+
     const emailSubject = `🎉 Order Confirmation #${order.id} - AK Infotech`;
 
     const emailBody = `
@@ -153,11 +249,19 @@ module.exports = async function handler(req, res) {
               </span>
             </td>
           </tr>
+          ${(order.razorpayPaymentId || order.paymentId) ? `
+          <tr>
+            <td style="padding: 6px 0; color: #64748b;"><strong>Razorpay Payment ID:</strong></td>
+            <td style="padding: 6px 0; text-align: right; font-family: monospace; font-weight: bold; color: #0f172a;">${escapeHtml(order.razorpayPaymentId || order.paymentId)}</td>
+          </tr>
+          ` : ''}
         </table>
 
-        <h3 style="color: #0f172a; margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;">📍 Shipping Address</h3>
+        <h3 style="color: #0f172a; margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;">📍 Shipping &amp; Billing Address</h3>
         <p style="font-size: 0.9rem; line-height: 1.6; color: #334155; margin: 0 0 24px 0; background: #f8fafc; padding: 12px 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
-          <strong>Name:</strong> ${customerName}<br>
+          <strong>Name:</strong> ${escapeHtml(customerName)}<br>
+          ${order.companyName ? `<strong>Company:</strong> 🏢 ${escapeHtml(order.companyName)}<br>` : ''}
+          ${(order.customerGstin || order.gstin) ? `<strong>GSTIN:</strong> 🧾 <span style="font-family:monospace; font-weight:bold;">${escapeHtml(order.customerGstin || order.gstin)}</span><br>` : ''}
           <strong>Phone:</strong> 📞 ${order.phone || order.custPhone || 'N/A'}<br>
           ${customerEmail ? `<strong>Email:</strong> 📧 ${customerEmail}<br>` : ''}
           <strong>Delivery Address:</strong> ${order.address || ''}, ${order.city || ''}, ${order.state || ''} - ${order.pincode || ''}

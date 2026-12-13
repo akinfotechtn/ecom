@@ -265,6 +265,16 @@
           <strong id="tyPaymentMethod">—</strong>
         </div>
 
+        <div class="detail-row" id="tyPaymentIdRow" style="display: none;">
+          <span>Razorpay Payment ID:</span>
+          <strong id="tyPaymentId" style="font-family: monospace; color: #0f172a;">—</strong>
+        </div>
+
+        <div class="detail-row" id="tyGstinRow" style="display: none;">
+          <span>Customer GSTIN:</span>
+          <strong id="tyGstin" style="font-family: monospace; color: #0f172a;">—</strong>
+        </div>
+
         <div class="detail-row">
           <span>Amount Paid Online:</span>
           <strong id="tyAdvancePaid" style="color: #16a34a;">—</strong>
@@ -340,6 +350,18 @@
       if (order) {
         renderOrderDetails(order);
         fireGooglePurchaseEvent(order);
+        // Safety retry if checkout redirect happened before email confirmation finished
+        if (order._emailSent === false && order.id) {
+          const emailRetryKey = 'email_retried_' + order.id;
+          if (!sessionStorage.getItem(emailRetryKey)) {
+            sessionStorage.setItem(emailRetryKey, '1');
+            fetch('/api/send-order-email', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ...order, settings: window.storeSettings || {} })
+            }).catch(() => {});
+          }
+        }
       } else if (orderId) {
         document.getElementById('orderIdText').textContent = orderId;
       } else {
@@ -362,6 +384,26 @@
 
       const isCod = (order.paymentMethod === 'COD' || order.paymentMode === 'COD');
       document.getElementById('tyPaymentMethod').textContent = isCod ? 'Cash on Delivery (COD)' : 'Online Payment (Razorpay)';
+
+      const rzpPayId = order.razorpayPaymentId || order.paymentId || '';
+      if (rzpPayId) {
+        const payRow = document.getElementById('tyPaymentIdRow');
+        const payEl = document.getElementById('tyPaymentId');
+        if (payRow && payEl) {
+          payEl.textContent = rzpPayId;
+          payRow.style.display = 'flex';
+        }
+      }
+
+      const custGstin = order.customerGstin || order.gstin || '';
+      if (custGstin) {
+        const gstRow = document.getElementById('tyGstinRow');
+        const gstEl = document.getElementById('tyGstin');
+        if (gstRow && gstEl) {
+          gstEl.textContent = order.companyName ? `${order.companyName} (${custGstin})` : custGstin;
+          gstRow.style.display = 'flex';
+        }
+      }
 
       const advancePaid = Number(order.advancePaid || order.finalTotal || order.totalAmount || 0);
       document.getElementById('tyAdvancePaid').textContent = '₹' + advancePaid.toLocaleString('en-IN');
