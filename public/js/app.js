@@ -1376,7 +1376,7 @@ function renderHeroSlider() {
     const hasText = b.tag || b.title || b.subtitle || b.btnText;
     return `
       <div class="hero-slide ${idx === currentHeroIndex ? 'active' : ''}">
-        <img class="hero-slide-img" src="${b.imageUrl}" alt="Hero Banner">
+        <img class="hero-slide-img" src="${b.imageUrl || 'images/hero-banner.webp'}" alt="${escapeHtml(b.title || 'Hero Banner')}" onerror="this.onerror=null; this.src='images/hero-banner.webp';">
         <div class="hero-slide-overlay ${hasText ? '' : 'no-text'}">
           <div class="hero-content">
             ${b.tag ? `<span class="hero-tag">${escapeHtml(b.tag)}</span>` : ''}

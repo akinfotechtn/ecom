@@ -71,7 +71,8 @@ async function handler(req, res) {
     const eventType = event.event || '';
     console.log('Razorpay webhook received:', eventType);
 
-    if (eventType !== 'payment.captured' && eventType !== 'order.paid') {
+    const allowedEvents = ['payment.captured', 'order.paid', 'payment.authorized'];
+    if (!allowedEvents.includes(eventType)) {
       return res.status(200).json({ success: true, ignored: true, event: eventType });
     }
 
