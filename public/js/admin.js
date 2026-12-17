@@ -1373,6 +1373,7 @@ window.updateOrderStatus = async function (orderId, newStatus) {
   try {
     const order = adminOrders.find(o => String(o.id) === String(orderId));
     if (!order) return;
+    const shouldSendEmail = Boolean(document.getElementById(`sendStatusEmail-${orderId}`)?.checked);
     order.status = newStatus;
     order.updatedAt = new Date().toISOString();
 
@@ -1383,9 +1384,6 @@ window.updateOrderStatus = async function (orderId, newStatus) {
     renderOrdersTable();
 
     let emailMsg = '';
-    const shouldSendEmail = confirm(
-      `Order #${orderId} status updated to: ${newStatus}.\n\nDo you want to send a status update email to the customer?`
-    );
     if (shouldSendEmail) {
       try {
         const res = await fetch('/api/send-order-email', {
@@ -1403,6 +1401,8 @@ window.updateOrderStatus = async function (orderId, newStatus) {
         emailMsg = '\n⚠️ Status email request failed.';
       }
       alert(`Order #${orderId}: ${newStatus}${emailMsg}`);
+    } else {
+      alert(`Order #${orderId} status updated to: ${newStatus}`);
     }
   } catch (err) {
     alert(`Failed to update status: ${err.message}`);
@@ -2377,6 +2377,10 @@ function renderOrdersTable() {
                   <select style="font-size:0.85rem; padding:8px 12px; border-radius:var(--radius-sm); border:1px solid var(--border-color); background:#ffffff; color:var(--text-dark); width:100%; outline:none; font-weight:700; cursor:pointer;" onchange="updateOrderStatus('${oId}', this.value)">
                     ${['PROCESSING', 'SHIPPED', 'OUT FOR DELIVERY', 'DELIVERED', 'CANCELLED'].map(s => `<option value="${s}"${(o.status || 'PROCESSING') === s ? ' selected' : ''}>${s}</option>`).join('')}
                   </select>
+                  <label style="display:flex; align-items:center; gap:6px; margin-top:8px; font-size:0.78rem; font-weight:700; color:#334155; cursor:pointer; user-select:none;">
+                    <input type="checkbox" id="sendStatusEmail-${oId}" style="width:auto; margin:0; cursor:pointer;">
+                    ✉️ Send Status Update Mail
+                  </label>
                 </div>
                 ${(() => {
                   const cleanWaPhone = String(o.phone || o.custPhone || '').replace(/\D/g, '');

@@ -152,7 +152,6 @@ module.exports = async function handler(req, res) {
         CANCELLED: { bg: '#fee2e2', text: '#b91c1c', label: '❌ Cancelled' }
       };
       const st = statusColors[currentStatus] || { bg: '#f1f5f9', text: '#334155', label: currentStatus };
-      const rzpPayId = order.razorpayPaymentId || order.paymentId || '';
       const custGstin = order.customerGstin || order.gstin || '';
       const statusSubject = `📦 Order #${order.id} Status Update: ${currentStatus} - AK Infotech`;
 
@@ -180,11 +179,6 @@ module.exports = async function handler(req, res) {
               <td style="padding: 6px 0; color: #64748b;"><strong>Updated On:</strong></td>
               <td style="padding: 6px 0; text-align: right;">${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
             </tr>
-            ${rzpPayId ? `
-            <tr>
-              <td style="padding: 6px 0; color: #64748b;"><strong>Razorpay Payment ID:</strong></td>
-              <td style="padding: 6px 0; text-align: right; font-family: monospace; font-weight: bold; color: #0f172a;">${escapeHtml(rzpPayId)}</td>
-            </tr>` : ''}
             ${custGstin ? `
             <tr>
               <td style="padding: 6px 0; color: #64748b;"><strong>Customer GSTIN:</strong></td>
@@ -195,6 +189,28 @@ module.exports = async function handler(req, res) {
               <td style="padding: 6px 0; color: #64748b;"><strong>Courier &amp; AWB:</strong></td>
               <td style="padding: 6px 0; text-align: right; font-weight: bold; color: #0369a1;">${escapeHtml(order.courierName || 'Courier')} — ${escapeHtml(order.awbCode)}</td>
             </tr>` : ''}
+          </table>
+
+          <h3 style="color: #0f172a; margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;">📦 Ordered Product Details</h3>
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem; margin-bottom: 18px;">
+            <thead>
+              <tr style="background: #f1f5f9; color: #475569;">
+                <th style="padding: 10px; text-align: left; border-bottom: 2px solid #cbd5e1;">Item Description</th>
+                <th style="padding: 10px; text-align: center; border-bottom: 2px solid #cbd5e1; width: 50px;">Qty</th>
+                <th style="padding: 10px; text-align: right; border-bottom: 2px solid #cbd5e1; width: 90px;">Price</th>
+                <th style="padding: 10px; text-align: right; border-bottom: 2px solid #cbd5e1; width: 90px;">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemsHtml || '<tr><td colspan="4" style="padding: 10px; color: #64748b;">No product details available.</td></tr>'}
+            </tbody>
+          </table>
+
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.95rem; margin-bottom: 12px;">
+            <tr style="border-top: 2px solid #cbd5e1; font-weight: bold;">
+              <td style="padding: 10px 0; color: #0f172a;">Grand Total:</td>
+              <td style="padding: 10px 0; text-align: right; color: #0284c7;">₹${Number(order.finalTotal || order.totalAmount || computedSubtotalWithGst || 0).toLocaleString('en-IN')}</td>
+            </tr>
           </table>
 
           <div style="margin-top: 24px; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 18px;">

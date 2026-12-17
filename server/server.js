@@ -2039,7 +2039,19 @@ app.post('/api/send-order-email', async (req, res) => {
           <h2 style="color: #0ea5e9; margin: 0 0 8px 0;">AK INFOTECH - Order Status Update</h2>
           <p>Hello <strong>${escapeHtml(custName)}</strong>, your order <strong>#${escapeHtml(order.id)}</strong> status is now: <strong>${escapeHtml(currentStatus)}</strong>.</p>
           ${order.awbCode ? `<p><strong>Courier:</strong> ${escapeHtml(order.courierName || 'Courier')} | <strong>AWB:</strong> ${escapeHtml(order.awbCode)}</p>` : ''}
-          ${(order.razorpayPaymentId || order.paymentId) ? `<p><strong>Razorpay Payment ID:</strong> <code>${escapeHtml(order.razorpayPaymentId || order.paymentId)}</code></p>` : ''}
+          <h3 style="color: #0f172a; margin-top: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">Ordered Product Details</h3>
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem; margin-bottom: 14px;">
+            <thead>
+              <tr style="background: #f8fafc;">
+                <th style="padding: 8px; text-align: left; border-bottom: 2px solid #cbd5e1;">Item Name</th>
+                <th style="padding: 8px; text-align: center; border-bottom: 2px solid #cbd5e1;">Qty</th>
+                <th style="padding: 8px; text-align: right; border-bottom: 2px solid #cbd5e1;">Price</th>
+                <th style="padding: 8px; text-align: right; border-bottom: 2px solid #cbd5e1;">Total</th>
+              </tr>
+            </thead>
+            <tbody>${itemsHtml}</tbody>
+          </table>
+          <p style="text-align: right; font-weight: bold; color: #0284c7;">Grand Total: ₹${Number(order.finalTotal || order.totalAmount || computedSubtotalWithGst || 0).toLocaleString('en-IN')}</p>
         </div>
       `;
       await transporter.sendMail({ from: sender, to: recipients, subject: statusSubject, html: statusHtml });
