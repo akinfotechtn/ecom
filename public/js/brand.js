@@ -419,6 +419,7 @@ function renderBrandCatalog() {
         <a href="${DbService.getLinkPrefix()}product/${DbService.slugify(p.productName)}.html" class="product-image-wrap">
           <img src="${p.photoLink && (p.photoLink.startsWith('http') || p.photoLink.startsWith('data:')) ? p.photoLink : (DbService.getLinkPrefix() + (p.photoLink || 'images/cctv-wholesale.webp'))}" alt="${escapeHtml(p.productName)}" loading="lazy" onerror="this.src='${DbService.getLinkPrefix()}images/cctv-wholesale.webp'">
           <span class="brand-badge">${escapeHtml(p.brand || 'AK Infotech')}</span>
+          ${/6\s*months?\s*warranty|stock\s*clearance/i.test((p.warranty || '') + ' ' + (p.productSpec || '')) ? `<span style="position: absolute; top: 8px; right: 8px; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; font-size: 0.65rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.08);">🛡️ 6 Months Warranty</span>` : ''}
           ${p.isCombo ? `<span class="combo-badge">🔥 COMBO</span>` : ''}
           ${!isAvailable ? `<span style="position: absolute; bottom: 8px; left: 8px; background: #ef4444; color: #fff; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 8px;">OUT OF STOCK</span>` : ''}
         </a>

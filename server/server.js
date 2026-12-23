@@ -1990,6 +1990,24 @@ app.post('/api/send-order-email', async (req, res) => {
       return `${SITE_URL}/${photoLink.replace(/^\/+/, '')}`;
     };
 
+    const specialWarrantyIds = new Set([
+      'prod-hikvision-4mp-pt-camera-ds-2de2c400mwg-e',
+      'prod-hikvision-2mp-cube-camera-ds-2cd2421g0-i',
+      'prod-hikvision-8mp-4k-bullet-camera-ds-2cd1083g0-i',
+      'prod-hikvision-2mp-acusense-vf-bullet-ds-64eac996',
+      'prod-hikvision-2mp-acusense-vf-bullet-ds-b82c4500',
+      'prod-hikvision-5mp-acusense-vf-bullet-ds-5c38b6cf',
+      'prod-hikvision-6mp-acusense-vf-bullet-ds-770c35ed'
+    ]);
+    const isSixMonthWarrantyItem = (item) => {
+      if (!item) return false;
+      if (specialWarrantyIds.has(String(item.id || ''))) return true;
+      if (/6\s*months?\s*warranty|stock\s*clearance/i.test(String(item.warranty || ''))) return true;
+      if (/6\s*months?\s*warranty|stock\s*clearance/i.test(String(item.productSpec || ''))) return true;
+      return false;
+    };
+    const hasSixMonthWarrantyItems = Boolean(order.hasSixMonthWarrantyItems) || (order.items || []).some(isSixMonthWarrantyItem);
+
     let computedSubtotalWithGst = 0;
     const itemsHtml = (order.items || []).map(item => {
       const basePrice = Number(item.sellingPrice || 0);
@@ -2003,6 +2021,9 @@ app.post('/api/send-order-email', async (req, res) => {
       const itemImgUrl = getAbsoluteImageUrl(item.photoLink || item.image || item.photo);
       const itemName = item.productName || item.name || 'Product';
       const noteVal = item.notes || item.itemNotes || '';
+      const itemWarrantyHtml = isSixMonthWarrantyItem(item)
+        ? `<div style="margin-top: 4px; font-size: 0.76rem; color: #92400e; background: #fef3c7; border-left: 3px solid #f59e0b; padding: 3px 6px; border-radius: 0 4px 4px 0; display: inline-block;">🛡️ <strong>Warranty:</strong> 6 Months Warranty (Stock Clearance)</div>`
+        : '';
       const itemNoteHtml = noteVal 
         ? `<div style="margin-top: 4px; font-size: 0.78rem; color: #0284c7; background: #e0f2fe; border-left: 3px solid #0284c7; padding: 3px 6px; border-radius: 0 4px 4px 0; display: inline-block;">📝 <strong>Note:</strong> ${escapeHtml(noteVal)}</div>` 
         : '';
@@ -2017,6 +2038,7 @@ app.post('/api/send-order-email', async (req, res) => {
                 </td>
                 <td style="padding: 0; vertical-align: middle;">
                   <strong style="color: #0f172a; font-size: 0.9rem;">${escapeHtml(itemName)}</strong>
+                  ${itemWarrantyHtml}
                   ${itemNoteHtml}
                 </td>
               </tr>

@@ -73,6 +73,24 @@ function getQty(item) {
     return Number(item.quantity || item.qty || 1);
 }
 
+function isSixMonthWarrantyItem(item) {
+    if (!item) return false;
+    var specialIds = [
+        'prod-hikvision-4mp-pt-camera-ds-2de2c400mwg-e',
+        'prod-hikvision-2mp-cube-camera-ds-2cd2421g0-i',
+        'prod-hikvision-8mp-4k-bullet-camera-ds-2cd1083g0-i',
+        'prod-hikvision-2mp-acusense-vf-bullet-ds-64eac996',
+        'prod-hikvision-2mp-acusense-vf-bullet-ds-b82c4500',
+        'prod-hikvision-5mp-acusense-vf-bullet-ds-5c38b6cf',
+        'prod-hikvision-6mp-acusense-vf-bullet-ds-770c35ed'
+    ];
+    if (specialIds.indexOf(String(item.id || '')) !== -1) return true;
+    if (/6\s*months?\s*warranty|stock\s*clearance/i.test(String(item.warranty || ''))) return true;
+    if (/6\s*months?\s*warranty|stock\s*clearance/i.test(String(item.productSpec || ''))) return true;
+    return false;
+}
+window.isSixMonthWarrantyItem = isSixMonthWarrantyItem;
+
 function fmt(n) {
     return '₹' + Math.round(n).toLocaleString('en-IN');
 }
@@ -110,6 +128,9 @@ function renderCartItems(containerId, editable) {
         var img = item.photoLink || item.image || 'images/cctv-wholesale.webp';
         var idx = i; // capture for onclick
         var noteVal = item.notes || item.itemNotes || '';
+        var warrantyBadgeHtml = isSixMonthWarrantyItem(item)
+            ? '<div style="margin-bottom:6px;"><span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; font-size:0.72rem; font-weight:800; padding:2px 8px; border-radius:4px;">🛡️ 6 Months Warranty (Stock Clearance)</span></div>'
+            : '';
 
         var qtyControls = '';
         var noteHtml = '';
@@ -147,6 +168,7 @@ function renderCartItems(containerId, editable) {
             'style="width:90px; height:90px; object-fit:contain; border:1px solid var(--border-color); border-radius:10px; background:#fafafa; flex-shrink:0;">' +
             '<div style="flex:1; min-width:0;">' +
             '<div style="font-weight:700; font-size:0.97rem; color:var(--text-dark); margin-bottom:6px; line-height:1.4;">' + name + '</div>' +
+            warrantyBadgeHtml +
             '<div style="font-weight:800; font-size:1.05rem; color:var(--accent-cyan); margin-bottom:10px;">' +
             fmt(unitPrice) + ' <span style="color:var(--text-muted); font-size:0.78rem; font-weight:400;">× ' + qty + ' = ' + fmt(total) + '</span>' +
             '</div>' +
@@ -252,6 +274,12 @@ function renderSummary() {
     updateCodDisplay(grandTotal, isFreeDelivery);
 
     // Delivery display
+    var hasSpecialWarrantyItems = cart.some(isSixMonthWarrantyItem);
+    var policyBox = document.getElementById('specialClearancePolicyBox');
+    if (policyBox) {
+        policyBox.style.display = hasSpecialWarrantyItems ? 'block' : 'none';
+    }
+
     var delivEl = document.getElementById('summDelivery');
     if (delivEl) {
         if (cart.length === 0) {
@@ -260,6 +288,9 @@ function renderSummary() {
             delivEl.innerHTML = '<span style="color:#16a34a; font-size:0.82rem; line-height:1.4; display:block; font-weight:700;">' +
                 'You got Free Shipping! Your order will be shipped via Rathimeena or MSS Cargo.<br>' +
                 'Kindly pick it up from their nearest local branch.</span>';
+        } else if (hasSpecialWarrantyItems) {
+            delivEl.innerHTML = '<span style="color: #b45309; font-weight: 800; font-size: 0.8rem;">Courier Charges Extra 🚚</span>' +
+                '<small style="display:block; color:var(--text-muted); font-size:0.7rem;">(To be paid when we book the courier)</small>';
         } else {
             delivEl.innerHTML = '<span style="color: #0284c7; font-weight: 800; font-size: 0.8rem;">Calculated & Payable Upon Delivery 🚚</span>' +
                 '<small style="display:block; color:var(--text-muted); font-size:0.7rem;">(Freight / Shipping fee collected during delivery)</small>';

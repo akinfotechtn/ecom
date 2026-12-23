@@ -4,6 +4,23 @@ import { DbService } from "./db-service.js";
 let currentProduct = null;
 let cart = JSON.parse(localStorage.getItem('ak_cart') || '[]');
 
+function isSixMonthWarrantyProduct(p) {
+  if (!p) return false;
+  const specialIds = new Set([
+    'prod-hikvision-4mp-pt-camera-ds-2de2c400mwg-e',
+    'prod-hikvision-2mp-cube-camera-ds-2cd2421g0-i',
+    'prod-hikvision-8mp-4k-bullet-camera-ds-2cd1083g0-i',
+    'prod-hikvision-2mp-acusense-vf-bullet-ds-64eac996',
+    'prod-hikvision-2mp-acusense-vf-bullet-ds-b82c4500',
+    'prod-hikvision-5mp-acusense-vf-bullet-ds-5c38b6cf',
+    'prod-hikvision-6mp-acusense-vf-bullet-ds-770c35ed'
+  ]);
+  if (specialIds.has(String(p.id || ''))) return true;
+  if (/6\s*months?\s*warranty|stock\s*clearance/i.test(String(p.warranty || ''))) return true;
+  if (/6\s*months?\s*warranty|stock\s*clearance/i.test(String(p.productSpec || ''))) return true;
+  return false;
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   const urlParams = new URLSearchParams(window.location.search);
   const productId = urlParams.get('id') || 'prod-101';
@@ -416,13 +433,25 @@ async function loadProductDetail(idOrProduct) {
         </div>
       `}
 
+      ${isSixMonthWarrantyProduct(p) ? `
+      <div style="background:#fffbeb; border:2px solid #f59e0b; border-radius:10px; padding:12px 14px; margin:12px 0; font-size:0.85rem; line-height:1.55; color:#78350f; box-shadow:0 2px 8px rgba(245,158,11,0.12);">
+        <div style="font-weight:900; color:#92400e; margin-bottom:4px; font-size:0.92rem;">⚠️ 6 Months Warranty Only (Stock Clearance)</div>
+        <div>• <strong>Warranty Notice:</strong> This unit carries <strong>6 Months Warranty Only</strong> (instead of the standard 2-year brand warranty).</div>
+        <div>• <strong>Courier Charges Extra:</strong> Shipping/courier charges are extra and to be paid when we book the courier.</div>
+        <div style="margin-top:6px;">
+          <a href="/terms.html" target="_blank" rel="noopener" style="color:#0284c7; font-weight:700; text-decoration:underline; margin-right:12px;">📜 Warranty &amp; Terms</a>
+          <a href="/refund.html" target="_blank" rel="noopener" style="color:#0284c7; font-weight:700; text-decoration:underline;">↩️ Cancellation &amp; Refund Policy</a>
+        </div>
+      </div>
+      ` : ''}
+
       <!-- TRUST MARKERS 3-COLUMN CARD -->
       <div class="trust-markers-card" aria-label="Trust Markers">
         <div class="trust-marker-item">
           <div class="trust-marker-icon">🛡️</div>
           <div class="trust-marker-text">
-            <span class="trust-marker-title">Brand Warranty</span>
-            <span class="trust-marker-desc">Brand certified</span>
+            <span class="trust-marker-title">${isSixMonthWarrantyProduct(p) ? '6 Months Warranty' : 'Brand Warranty'}</span>
+            <span class="trust-marker-desc">${isSixMonthWarrantyProduct(p) ? 'Stock Clearance' : 'Brand certified'}</span>
           </div>
         </div>
         <div class="trust-marker-item">

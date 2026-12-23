@@ -595,6 +595,20 @@
               👉 Balance Payable to Courier: <span style="color:#10b981; font-weight:800;" id="codBalanceText">₹0</span>
             </div>
 
+            <div id="specialClearancePolicyBox" style="display:none; background:#fffbeb; border:2px solid #f59e0b; border-radius:10px; padding:14px; margin-bottom:14px; font-size:0.83rem; line-height:1.55; color:#78350f;">
+              <div style="font-weight:900; color:#92400e; margin-bottom:6px; font-size:0.9rem;">⚠️ 6 Months Warranty Only &amp; Courier Terms (Stock Clearance)</div>
+              <div>• <strong>Warranty:</strong> These product(s) carry <strong>6 Months Warranty Only</strong> (instead of the standard 2-year brand warranty).</div>
+              <div>• <strong>Courier Charges Extra:</strong> Courier / shipping charges are extra and <strong>must be paid when we book the courier</strong>.</div>
+              <div style="margin:6px 0 8px;">
+                Review our <a href="terms.html" target="_blank" rel="noopener" style="color:#0284c7; font-weight:700; text-decoration:underline;">Warranty &amp; Terms Policy</a> and
+                <a href="refund.html" target="_blank" rel="noopener" style="color:#0284c7; font-weight:700; text-decoration:underline;">Cancellation &amp; Refund Policy</a>.
+              </div>
+              <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-weight:700; color:#0f172a; margin:0;">
+                <input type="checkbox" id="chkAgreeSpecialPolicy" style="width:auto; margin-top:3px; cursor:pointer;">
+                <span>I agree to the 6 Months Warranty Only (instead of 2 years), Courier Charges Extra (payable when booking courier), and Cancellation &amp; Refund Policy.</span>
+              </label>
+            </div>
+
             <button type="submit" class="co-submit-btn" id="payOrderSubmitBtn">
               Pay &amp; Place Order →
             </button>
@@ -1159,6 +1173,17 @@
         return;
       }
 
+      const specialBox = document.getElementById('specialClearancePolicyBox');
+      const agreeChk = document.getElementById('chkAgreeSpecialPolicy');
+      const hasSixMonthWarrantyItems = typeof window.isSixMonthWarrantyItem === 'function'
+        ? cart.some(window.isSixMonthWarrantyItem)
+        : false;
+      if (hasSixMonthWarrantyItems && specialBox && specialBox.style.display !== 'none' && agreeChk && !agreeChk.checked) {
+        alert('Please agree to the 6 Months Warranty, Courier Charges Extra, and Cancellation Policy to proceed.');
+        agreeChk.focus();
+        return;
+      }
+
       const btn = document.getElementById('payOrderSubmitBtn');
       btn.disabled = true;
       btn.textContent = 'Opening Secure Gateway...';
@@ -1292,7 +1317,9 @@
               subtotal: subtotal,
               deliveryFee: 0,
               isFreeDelivery: isFreeDelivery,
-              deliveryFeeText: isFreeDelivery ? 'FREE' : 'Calculated & Payable upon Delivery',
+              deliveryFeeText: isFreeDelivery ? 'FREE' : (hasSixMonthWarrantyItems ? 'Courier Charges Extra (Payable when we book courier)' : 'Calculated & Payable upon Delivery'),
+              hasSixMonthWarrantyItems: hasSixMonthWarrantyItems,
+              policyAgreed: hasSixMonthWarrantyItems ? Boolean(agreeChk && agreeChk.checked) : false,
               discountAmount: discountAmount,
               finalTotal: finalTotal,
               totalAmount: finalTotal,
