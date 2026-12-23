@@ -132,7 +132,7 @@ module.exports = async function handler(req, res) {
       const itemName = item.productName || item.name || 'Product';
       const noteVal = item.notes || item.itemNotes || '';
       const itemWarrantyHtml = isSixMonthWarrantyItem(item)
-        ? `<div style="margin-top: 4px; font-size: 0.76rem; color: #92400e; background: #fef3c7; border-left: 3px solid #f59e0b; padding: 3px 6px; border-radius: 0 4px 4px 0; display: inline-block;">🛡️ <strong>Warranty:</strong> 6 Months Warranty (Stock Clearance)</div>`
+        ? `<div style="margin-top: 4px; font-size: 0.76rem; color: #92400e; background: #fef3c7; border-left: 3px solid #f59e0b; padding: 3px 6px; border-radius: 0 4px 4px 0; display: inline-block;">🛡️ <strong>Warranty:</strong> 6 Months Warranty Only</div>`
         : '';
       const itemNoteHtml = noteVal 
         ? `<div style="margin-top: 4px; font-size: 0.78rem; color: #0284c7; background: #e0f2fe; border-left: 3px solid #0284c7; padding: 3px 6px; border-radius: 0 4px 4px 0; display: inline-block;">📝 <strong>Note:</strong> ${escapeHtml(noteVal)}</div>` 
@@ -238,7 +238,7 @@ module.exports = async function handler(req, res) {
           ${hasSixMonthWarrantyItems ? `
           <div style="background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; padding: 12px 14px; margin: 14px 0; font-size: 0.84rem; color: #78350f; line-height: 1.55;">
             <strong>🛡️ Warranty &amp; Courier Notice:</strong><br>
-            • <strong>Warranty:</strong> Marked item(s) carry <strong>6 Months Warranty Only</strong> (Stock Clearance, instead of standard 2-year brand warranty).<br>
+            • <strong>Warranty:</strong> Marked item(s) carry <strong>6 Months Warranty Only</strong> (instead of standard 2-year brand warranty).<br>
             • <strong>Courier Charges Extra:</strong> Courier charges are extra and to be paid when we book the courier.<br>
             • Policies: <a href="${SITE_URL}/terms.html" style="color: #0284c7;">Warranty &amp; Terms</a> | <a href="${SITE_URL}/refund.html" style="color: #0284c7;">Cancellation &amp; Refund Policy</a>
           </div>
@@ -371,7 +371,7 @@ module.exports = async function handler(req, res) {
         ${hasSixMonthWarrantyItems ? `
         <div style="background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; padding: 12px 14px; margin: 18px 0 0; font-size: 0.84rem; color: #78350f; line-height: 1.55;">
           <strong>🛡️ Warranty &amp; Courier Notice:</strong><br>
-          • <strong>Warranty:</strong> Marked item(s) carry <strong>6 Months Warranty Only</strong> (Stock Clearance, instead of standard 2-year brand warranty).<br>
+          • <strong>Warranty:</strong> Marked item(s) carry <strong>6 Months Warranty Only</strong> (instead of standard 2-year brand warranty).<br>
           • <strong>Courier Charges Extra:</strong> Courier charges are extra and to be paid when we book the courier.<br>
           • Policies: <a href="${SITE_URL}/terms.html" style="color: #0284c7;">Warranty &amp; Terms</a> | <a href="${SITE_URL}/refund.html" style="color: #0284c7;">Cancellation &amp; Refund Policy</a>
         </div>

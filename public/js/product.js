@@ -433,9 +433,9 @@ async function loadProductDetail(idOrProduct) {
         </div>
       `}
 
-      ${isSixMonthWarrantyProduct(p) ? `
+      ${isSixMonthWarrantyProduct(currentProduct) ? `
       <div style="background:#fffbeb; border:2px solid #f59e0b; border-radius:10px; padding:12px 14px; margin:12px 0; font-size:0.85rem; line-height:1.55; color:#78350f; box-shadow:0 2px 8px rgba(245,158,11,0.12);">
-        <div style="font-weight:900; color:#92400e; margin-bottom:4px; font-size:0.92rem;">⚠️ 6 Months Warranty Only (Stock Clearance)</div>
+        <div style="font-weight:900; color:#92400e; margin-bottom:4px; font-size:0.92rem;">⚠️ 6 Months Warranty Only</div>
         <div>• <strong>Warranty Notice:</strong> This unit carries <strong>6 Months Warranty Only</strong> (instead of the standard 2-year brand warranty).</div>
         <div>• <strong>Courier Charges Extra:</strong> Shipping/courier charges are extra and to be paid when we book the courier.</div>
         <div style="margin-top:6px;">
@@ -450,8 +450,8 @@ async function loadProductDetail(idOrProduct) {
         <div class="trust-marker-item">
           <div class="trust-marker-icon">🛡️</div>
           <div class="trust-marker-text">
-            <span class="trust-marker-title">${isSixMonthWarrantyProduct(p) ? '6 Months Warranty' : 'Brand Warranty'}</span>
-            <span class="trust-marker-desc">${isSixMonthWarrantyProduct(p) ? 'Stock Clearance' : 'Brand certified'}</span>
+            <span class="trust-marker-title">${isSixMonthWarrantyProduct(currentProduct) ? '6 Months Warranty' : 'Brand Warranty'}</span>
+            <span class="trust-marker-desc">${isSixMonthWarrantyProduct(currentProduct) ? 'Limited Warranty' : 'Brand certified'}</span>
           </div>
         </div>
         <div class="trust-marker-item">

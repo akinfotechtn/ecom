@@ -129,7 +129,7 @@ function renderCartItems(containerId, editable) {
         var idx = i; // capture for onclick
         var noteVal = item.notes || item.itemNotes || '';
         var warrantyBadgeHtml = isSixMonthWarrantyItem(item)
-            ? '<div style="margin-bottom:6px;"><span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; font-size:0.72rem; font-weight:800; padding:2px 8px; border-radius:4px;">🛡️ 6 Months Warranty (Stock Clearance)</span></div>'
+            ? '<div style="margin-bottom:6px;"><span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; font-size:0.72rem; font-weight:800; padding:2px 8px; border-radius:4px;">🛡️ 6 Months Warranty Only</span></div>'
             : '';
 
         var qtyControls = '';

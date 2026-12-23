@@ -2022,7 +2022,7 @@ app.post('/api/send-order-email', async (req, res) => {
       const itemName = item.productName || item.name || 'Product';
       const noteVal = item.notes || item.itemNotes || '';
       const itemWarrantyHtml = isSixMonthWarrantyItem(item)
-        ? `<div style="margin-top: 4px; font-size: 0.76rem; color: #92400e; background: #fef3c7; border-left: 3px solid #f59e0b; padding: 3px 6px; border-radius: 0 4px 4px 0; display: inline-block;">🛡️ <strong>Warranty:</strong> 6 Months Warranty (Stock Clearance)</div>`
+        ? `<div style="margin-top: 4px; font-size: 0.76rem; color: #92400e; background: #fef3c7; border-left: 3px solid #f59e0b; padding: 3px 6px; border-radius: 0 4px 4px 0; display: inline-block;">🛡️ <strong>Warranty:</strong> 6 Months Warranty Only</div>`
         : '';
       const itemNoteHtml = noteVal 
         ? `<div style="margin-top: 4px; font-size: 0.78rem; color: #0284c7; background: #e0f2fe; border-left: 3px solid #0284c7; padding: 3px 6px; border-radius: 0 4px 4px 0; display: inline-block;">📝 <strong>Note:</strong> ${escapeHtml(noteVal)}</div>` 
