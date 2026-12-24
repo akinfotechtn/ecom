@@ -387,9 +387,9 @@ function renderBrandHero() {
         </div>
         <div style="padding: 14px 18px; background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); border: 1.5px solid #fb923c; border-radius: var(--radius-md); box-shadow: var(--shadow-sm); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
           <div style="flex: 1 1 260px; font-size: 0.92rem; color: #0f172a; font-weight: 700;">
-            🔑 Get <a href="${DbService.getLinkPrefix()}smartoffice-license-key.html" target="_blank" rel="noopener" style="color: #c2410c; text-decoration: underline;">SmartOffice Software License Key</a> Free with our Invoice (Basic - 1 Year Free)
+            🔑 Get <a href="https://www.eyetechsecurities.in/biomax-smartoffice-license-key.html" target="_blank" rel="noopener" style="color: #c2410c; text-decoration: underline;">SmartOffice Software License Key</a> Free with our Invoice (Basic - 1 Year Free)
           </div>
-          <a href="${DbService.getLinkPrefix()}smartoffice-license-key.html" target="_blank" rel="noopener" style="background: #ea580c; color: #ffffff; text-decoration: none; padding: 9px 18px; border-radius: 8px; font-weight: 800; font-size: 0.85rem; white-space: nowrap;">
+          <a href="https://www.eyetechsecurities.in/biomax-smartoffice-license-key.html" target="_blank" rel="noopener" style="background: #ea580c; color: #ffffff; text-decoration: none; padding: 9px 18px; border-radius: 8px; font-weight: 800; font-size: 0.85rem; white-space: nowrap;">
             Get Key →
           </a>
         </div>
