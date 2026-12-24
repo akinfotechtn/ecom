@@ -887,20 +887,8 @@
       });
 
       // Attach direct click listeners to auth choice buttons
-      var guestBtn = document.getElementById('coAuthBtnGuest') || document.querySelector('.co-auth-btn-guest');
-      if (guestBtn) {
-        guestBtn.addEventListener('click', function (e) {
-          e.preventDefault();
-          window.checkoutAsGuest();
-        });
-      }
-      var googleBtn = document.getElementById('coAuthBtnGoogle') || document.querySelector('.co-auth-btn-google');
-      if (googleBtn) {
-        googleBtn.addEventListener('click', function (e) {
-          e.preventDefault();
-          window.checkoutWithGoogle();
-        });
-      }
+      // Note: #coAuthBtnGuest and #coAuthBtnGoogle already use inline onclick handlers.
+      // Attaching a second addEventListener here caused duplicate simultaneous calls.
 
       // Auto-trigger capture at intervals after load to capture browser autofill
       setTimeout(captureCheckoutLead, 400);
@@ -929,19 +917,25 @@
       showDeliveryStep();
     };
 
+    let _googleLoginInProgress = false;
     window.checkoutWithGoogleOnPage = async function () {
-      let attempts = 0;
-      while ((!window.DbService || !window.DbService.loginWithGoogle) && attempts < 25) {
-        await new Promise(function (r) { setTimeout(r, 100); });
-        attempts++;
-      }
-
-      if (!window.DbService || !window.DbService.loginWithGoogle) {
-        alert('Google Sign-In is still loading. Please wait a moment and try again, or continue as Guest.');
-        return;
-      }
+      if (_googleLoginInProgress) return;
+      _googleLoginInProgress = true;
+      const gBtn = document.getElementById('coAuthBtnGoogle');
+      if (gBtn) gBtn.disabled = true;
 
       try {
+        let attempts = 0;
+        while ((!window.DbService || !window.DbService.loginWithGoogle) && attempts < 25) {
+          await new Promise(function (r) { setTimeout(r, 100); });
+          attempts++;
+        }
+
+        if (!window.DbService || !window.DbService.loginWithGoogle) {
+          alert('Google Sign-In is still loading. Please wait a moment and try again, or continue as Guest.');
+          return;
+        }
+
         const result = await window.DbService.loginWithGoogle();
         if (!result) return; // Redirect flow initiated
         const user = (result && result.user) || window.currentUser;
@@ -970,6 +964,9 @@
           return; // User closed the popup; keep them on Step 1 so they can retry or choose Guest
         }
         alert('Google Sign-In failed (' + (err.code || err.message || 'Unknown error') + '). You can try again or click "Continue as Guest".');
+      } finally {
+        _googleLoginInProgress = false;
+        if (gBtn) gBtn.disabled = false;
       }
     };
     window.checkoutWithGoogle = window.checkoutWithGoogleOnPage;
