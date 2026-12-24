@@ -369,6 +369,34 @@ function renderBrandHero() {
   if (badgeEl) {
     badgeEl.textContent = `📦 ${brandProducts.length} Products Available`;
   }
+
+  if (/essl/i.test(displayName) && !document.getElementById('esslSmartOfficeBanner')) {
+    const heroSec = document.querySelector('.brand-hero-section');
+    if (heroSec) {
+      const banner = document.createElement('section');
+      banner.id = 'esslSmartOfficeBanner';
+      banner.style.cssText = 'margin: 12px 10px; display: flex; flex-direction: column; gap: 10px;';
+      banner.innerHTML = `
+        <div style="padding: 14px 18px; background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border: 1.5px solid #38bdf8; border-radius: var(--radius-md); box-shadow: var(--shadow-sm); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+          <div style="flex: 1 1 260px; font-size: 0.92rem; color: #0f172a; font-weight: 700;">
+            🔑 Get <a href="https://www.eyetechsecurities.in/essl-etime-track-lite-license-key.html" target="_blank" rel="noopener" style="color: #0284c7; text-decoration: underline;">eSSL eTimeTrackLite License Key</a> Free with our Invoice (Only Desktop Basic Version)
+          </div>
+          <a href="https://www.eyetechsecurities.in/essl-etime-track-lite-license-key.html" target="_blank" rel="noopener" style="background: #0284c7; color: #ffffff; text-decoration: none; padding: 9px 18px; border-radius: 8px; font-weight: 800; font-size: 0.85rem; white-space: nowrap;">
+            Get Key →
+          </a>
+        </div>
+        <div style="padding: 14px 18px; background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); border: 1.5px solid #fb923c; border-radius: var(--radius-md); box-shadow: var(--shadow-sm); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+          <div style="flex: 1 1 260px; font-size: 0.92rem; color: #0f172a; font-weight: 700;">
+            🔑 Get <a href="${DbService.getLinkPrefix()}smartoffice-license-key.html" target="_blank" rel="noopener" style="color: #c2410c; text-decoration: underline;">SmartOffice Software License Key</a> Free with our Invoice (Basic - 1 Year Free)
+          </div>
+          <a href="${DbService.getLinkPrefix()}smartoffice-license-key.html" target="_blank" rel="noopener" style="background: #ea580c; color: #ffffff; text-decoration: none; padding: 9px 18px; border-radius: 8px; font-weight: 800; font-size: 0.85rem; white-space: nowrap;">
+            Get Key →
+          </a>
+        </div>
+      `;
+      heroSec.insertAdjacentElement('afterend', banner);
+    }
+  }
 }
 
 const ITEMS_PER_PAGE = 12;
