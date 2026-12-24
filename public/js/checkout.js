@@ -292,8 +292,8 @@ function renderSummary() {
             delivEl.innerHTML = '<span style="color: #b45309; font-weight: 800; font-size: 0.8rem;">Courier Charges Extra 🚚</span>' +
                 '<small style="display:block; color:var(--text-muted); font-size:0.7rem;">(To be paid when we book the courier)</small>';
         } else {
-            delivEl.innerHTML = '<span style="color: #0284c7; font-weight: 800; font-size: 0.8rem;">Calculated & Payable Upon Delivery 🚚</span>' +
-                '<small style="display:block; color:var(--text-muted); font-size:0.7rem;">(Freight / Shipping fee collected during delivery)</small>';
+            delivEl.innerHTML = '<span style="color: #0284c7; font-weight: 800; font-size: 0.8rem;">Shipping Extra (Pay at Delivery) 🚚</span>' +
+                '<small style="display:block; color:var(--text-muted); font-size:0.7rem;">(Courier fee paid separately at delivery)</small>';
         }
     }
 

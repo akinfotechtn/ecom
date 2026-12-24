@@ -230,14 +230,15 @@ export class DbService {
   // GOOGLE AUTHENTICATION
   static async loginWithGoogle() {
     try {
+      googleProvider.setCustomParameters({ prompt: 'select_account' });
       // Use signInWithPopup directly for all devices (works on mobile & desktop when triggered by click/touch event)
       const result = await signInWithPopup(auth, googleProvider);
       return result;
     } catch (err) {
-      if (err.code === 'auth/popup-blocked') {
+      if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
         console.warn('Popup was blocked by browser. Falling back to redirect flow...');
         await signInWithRedirect(auth, googleProvider);
-        return;
+        return null;
       }
       throw err;
     }
@@ -248,6 +249,11 @@ export class DbService {
   }
 
   static listenAuthState(callback) {
+    getRedirectResult(auth).catch((err) => {
+      if (err && err.code !== 'auth/no-auth-event') {
+        console.warn('Google redirect sign-in notice:', err.code || err.message);
+      }
+    });
     return onAuthStateChanged(auth, callback);
   }
 

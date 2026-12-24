@@ -343,7 +343,7 @@ module.exports = async function handler(req, res) {
                   ? '<span style="color:#16a34a; font-weight:bold;">FREE</span>'
                   : (hasSixMonthWarrantyItems
                     ? '<span style="color: #b45309; font-weight: bold;">Courier Charges Extra 🚚</span><br><span style="color: #64748b; font-size: 0.78rem;">(To be paid when we book the courier)</span>'
-                    : '<span style="color: #0284c7; font-weight: bold;">Calculated &amp; Payable upon Delivery 🚚</span><br><span style="color: #64748b; font-size: 0.78rem;">(Freight / Shipping fee collected during delivery)</span>'))}
+                    : '<span style="color: #0284c7; font-weight: bold;">Shipping Extra (Pay at Delivery) 🚚</span><br><span style="color: #64748b; font-size: 0.78rem;">(Courier fee paid separately at delivery)</span>'))}
             </td>
           </tr>
           ${order.discountAmount ? `
@@ -363,7 +363,7 @@ module.exports = async function handler(req, res) {
           </tr>
           <tr style="font-size: 0.98rem; font-weight: bold; color: #9a3412; background: #fff7ed; border: 1px dashed #fed7aa;">
             <td style="padding: 10px;">Balance Due at Delivery:</td>
-            <td style="padding: 10px; text-align: right;">₹${Number(order.balanceOnDelivery || 0).toLocaleString('en-IN')}</td>
+            <td style="padding: 10px; text-align: right;">₹${Number(order.balanceOnDelivery || 0).toLocaleString('en-IN')}${(order.isFreeDelivery === true || order.isFreeShipping === true || order.deliveryFeeText === 'FREE') ? '' : ' + Shipping Charges'}</td>
           </tr>
           ` : ''}
         </table>

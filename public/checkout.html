@@ -929,35 +929,47 @@
       showDeliveryStep();
     };
 
-    window.checkoutWithGoogleOnPage = function () {
-      if (window.DbService && window.DbService.loginWithGoogle) {
-        window.DbService.loginWithGoogle()
-          .then(function () {
-            showDeliveryStep();
-            if (window.currentUser) {
-              var nameEl = document.getElementById('custName');
-              if (nameEl) nameEl.value = window.currentUser.displayName || '';
-              var emailEl = document.getElementById('custEmail');
-              if (emailEl && !emailEl.value) emailEl.value = window.currentUser.email || '';
-              if (window.DbService && window.DbService.syncCartToFirestore) {
-                window.DbService.syncCartToFirestore(null, {
-                  name: window.currentUser.displayName || '',
-                  email: window.currentUser.email || ''
-                });
-              }
-            }
-            if (typeof window.captureCheckoutLead === 'function') {
-              setTimeout(window.captureCheckoutLead, 200);
-            }
-          })
-          .catch(function (err) {
-            console.error('Google sign-in error:', err);
-            // Fall back to guest mode if sign-in fails
-            showDeliveryStep();
-          });
-      } else {
-        // DbService not ready yet, proceed as guest
+    window.checkoutWithGoogleOnPage = async function () {
+      let attempts = 0;
+      while ((!window.DbService || !window.DbService.loginWithGoogle) && attempts < 25) {
+        await new Promise(function (r) { setTimeout(r, 100); });
+        attempts++;
+      }
+
+      if (!window.DbService || !window.DbService.loginWithGoogle) {
+        alert('Google Sign-In is still loading. Please wait a moment and try again, or continue as Guest.');
+        return;
+      }
+
+      try {
+        const result = await window.DbService.loginWithGoogle();
+        if (!result) return; // Redirect flow initiated
+        const user = (result && result.user) || window.currentUser;
+        if (user) {
+          window.currentUser = user;
+        }
         showDeliveryStep();
+        if (user) {
+          var nameEl = document.getElementById('custName');
+          if (nameEl && !nameEl.value) nameEl.value = user.displayName || '';
+          var emailEl = document.getElementById('custEmail');
+          if (emailEl && !emailEl.value) emailEl.value = user.email || '';
+          if (window.DbService && window.DbService.syncCartToFirestore) {
+            window.DbService.syncCartToFirestore(null, {
+              name: user.displayName || '',
+              email: user.email || ''
+            });
+          }
+        }
+        if (typeof window.captureCheckoutLead === 'function') {
+          setTimeout(window.captureCheckoutLead, 200);
+        }
+      } catch (err) {
+        console.error('Google sign-in error:', err);
+        if (err && (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) {
+          return; // User closed the popup; keep them on Step 1 so they can retry or choose Guest
+        }
+        alert('Google Sign-In failed (' + (err.code || err.message || 'Unknown error') + '). You can try again or click "Continue as Guest".');
       }
     };
     window.checkoutWithGoogle = window.checkoutWithGoogleOnPage;
@@ -1317,7 +1329,7 @@
               subtotal: subtotal,
               deliveryFee: 0,
               isFreeDelivery: isFreeDelivery,
-              deliveryFeeText: isFreeDelivery ? 'FREE' : (hasSixMonthWarrantyItems ? 'Courier Charges Extra (Payable when we book courier)' : 'Calculated & Payable upon Delivery'),
+              deliveryFeeText: isFreeDelivery ? 'FREE' : (hasSixMonthWarrantyItems ? 'Courier Charges Extra (Payable when we book courier)' : 'Shipping Extra (Pay at Delivery)'),
               hasSixMonthWarrantyItems: hasSixMonthWarrantyItems,
               policyAgreed: hasSixMonthWarrantyItems ? Boolean(agreeChk && agreeChk.checked) : false,
               discountAmount: discountAmount,

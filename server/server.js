@@ -2152,7 +2152,7 @@ app.post('/api/send-order-email', async (req, res) => {
                 ? `₹${(order.deliveryFee || 0).toLocaleString('en-IN')}`
                 : ((order.isFreeDelivery === true || order.isFreeShipping === true || order.deliveryFeeText === 'FREE')
                   ? '<span style="color:#16a34a; font-weight:bold;">FREE</span>'
-                  : '<span style="color: #0284c7; font-weight: bold;">Calculated &amp; Payable upon Delivery 🚚</span><br><span style="color: #64748b; font-size: 0.78rem;">(Freight / Shipping fee collected during delivery)</span>')}
+                  : '<span style="color: #0284c7; font-weight: bold;">Shipping Extra (Pay at Delivery) 🚚</span><br><span style="color: #64748b; font-size: 0.78rem;">(Courier fee paid separately at delivery)</span>')}
             </td>
           </tr>
           ${order.discountAmount ? `
@@ -2172,7 +2172,7 @@ app.post('/api/send-order-email', async (req, res) => {
           </tr>
           <tr style="font-size: 0.95rem; font-weight: bold; color: #b45309; background: #fffbe6; border: 1px dashed #ffe58f;">
             <td style="padding: 8px;">Balance Payable at Delivery:</td>
-            <td style="padding: 8px; text-align: right;">₹${(order.balanceOnDelivery || 0).toLocaleString('en-IN')}</td>
+            <td style="padding: 8px; text-align: right;">₹${(order.balanceOnDelivery || 0).toLocaleString('en-IN')}${(order.isFreeDelivery === true || order.isFreeShipping === true || order.deliveryFeeText === 'FREE') ? '' : ' + Shipping Charges'}</td>
           </tr>
           ` : ''}
         </table>
