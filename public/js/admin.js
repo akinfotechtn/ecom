@@ -2728,9 +2728,9 @@ window.openShiprocketCourierModal = async function (orderId) {
 
   try {
     const token = await getShiprocketToken();
-    const pickupPincode = "603202";
-    const deliveryPincode = order.pincode || "603202";
-    const isCod = order.paymentMethod === 'COD' ? 1 : 0;
+    const pickupPincode = "600002";
+    const deliveryPincode = order.pincode || "600001";
+    const isCod = (order.shiprocketPaymentMethod ? order.shiprocketPaymentMethod === 'COD' : (order.paymentMethod === 'COD' && Number(order.balanceOnDelivery || 0) > 0)) ? 1 : 0;
 
     const res = await fetch('/api/shiprocket', {
       method: 'POST',
@@ -2738,6 +2738,7 @@ window.openShiprocketCourierModal = async function (orderId) {
       body: JSON.stringify({
         action: 'get_couriers',
         token,
+        order_id: order.shiprocketOrderId || '',
         pickup_postcode: pickupPincode,
         delivery_postcode: deliveryPincode,
         weight: 0.5,

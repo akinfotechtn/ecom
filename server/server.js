@@ -2232,7 +2232,17 @@ app.post('/api/shiprocket', async (req, res) => {
     }
 
     if (action === 'get_couriers') {
-      const url = `https://apiv2.shiprocket.in/v1/external/courier/serviceability?pickup_postcode=${pickup_postcode || '603202'}&delivery_postcode=${delivery_postcode || '600001'}&weight=${weight || 0.5}&cod=${cod ? 1 : 0}`;
+      if (req.body.order_id) {
+        const byOrderUrl = `https://apiv2.shiprocket.in/v1/external/courier/serviceability/?order_id=${encodeURIComponent(req.body.order_id)}`;
+        const byOrderRes = await fetch(byOrderUrl, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const byOrderData = await byOrderRes.json();
+        if (byOrderRes.ok && byOrderData?.data?.available_courier_companies) {
+          return res.status(200).json(byOrderData);
+        }
+      }
+      const url = `https://apiv2.shiprocket.in/v1/external/courier/serviceability?pickup_postcode=${pickup_postcode || '600002'}&delivery_postcode=${delivery_postcode || '600001'}&weight=${weight || 0.5}&cod=${cod ? 1 : 0}`;
       const courierRes = await fetch(url, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
