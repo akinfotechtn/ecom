@@ -2436,9 +2436,16 @@ function _openCreateShiprocketModal(order) {
           </div>
 
           <div id="srCreateCodAmountWrap" style="margin-bottom:16px; display:none; background:#fffbeb; border:1px solid #fcd34d; border-radius:8px; padding:12px;">
-            <label for="srCreateCodAmount" style="display:block; font-size:0.8rem; font-weight:800; color:#92400e; margin-bottom:6px;">Amount to Collect at Delivery (₹)</label>
-            <input type="number" id="srCreateCodAmount" min="1" step="1" placeholder="e.g. 150" style="width:100%; padding:9px 12px; border:1.5px solid #f59e0b; border-radius:6px; font-size:0.95rem; font-weight:800; color:#0f172a; background:#ffffff; box-sizing:border-box;">
-            <div style="font-size:0.75rem; color:#78350f; margin-top:6px;">Enter the exact amount the courier should collect (e.g. Delivery charge or Balance + Delivery charge).</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:0.84rem; color:#78350f;">
+              <span>Balance Payable (Auto):</span>
+              <strong id="srCreateBalanceDisplay" style="color:#0f172a; font-size:0.95rem;">₹0</strong>
+            </div>
+            <label for="srCreateDeliveryCharge" style="display:block; font-size:0.8rem; font-weight:800; color:#92400e; margin-bottom:6px;">+ Delivery Charge (₹)</label>
+            <input type="number" id="srCreateDeliveryCharge" min="0" step="1" placeholder="e.g. 150" style="width:100%; padding:9px 12px; border:1.5px solid #f59e0b; border-radius:6px; font-size:0.95rem; font-weight:800; color:#0f172a; background:#ffffff; box-sizing:border-box;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:8px; border-top:1px dashed #f59e0b; font-size:0.9rem; color:#92400e;">
+              <strong>Total to Collect at Delivery:</strong>
+              <strong id="srCreateTotalCollectDisplay" style="color:#b45309; font-size:1.05rem;">₹0</strong>
+            </div>
           </div>
 
           <div style="display:flex; gap:10px; justify-content:flex-end;">
@@ -2452,25 +2459,38 @@ function _openCreateShiprocketModal(order) {
 
     const totalAmt = Number(order.finalTotal || order.totalAmount || order.grandTotal || order.total || order.subtotal || 0);
     const paidOnline = Number(order.advancePaid || (order.paymentStatus === 'PAID_ONLINE' ? totalAmt : 0));
-    const balanceDue = Number(order.balanceOnDelivery || 0);
+    const balanceDue = Math.max(0, Math.round(Number(order.balanceOnDelivery || 0)));
     const isActuallyPrepaid = order.paymentMethod !== 'COD' || order.paymentStatus === 'PAID_ONLINE' || balanceDue <= 0;
 
     const subEl = document.getElementById('srCreateModalSub');
     const modeEl = document.getElementById('srCreatePayMode');
     const wrapEl = document.getElementById('srCreateCodAmountWrap');
-    const amtEl = document.getElementById('srCreateCodAmount');
+    const balDispEl = document.getElementById('srCreateBalanceDisplay');
+    const delivEl = document.getElementById('srCreateDeliveryCharge');
+    const totalDispEl = document.getElementById('srCreateTotalCollectDisplay');
     const cancelBtn = document.getElementById('srCreateCancelBtn');
     const confirmBtn = document.getElementById('srCreateConfirmBtn');
 
     if (subEl) {
       subEl.innerHTML = `Order <strong>#${escapeHtml(order.id)}</strong> • Total: <strong>₹${totalAmt.toLocaleString('en-IN')}</strong> • Paid Online: <strong>₹${paidOnline.toLocaleString('en-IN')}</strong>`;
     }
+    if (balDispEl) {
+      balDispEl.textContent = `₹${balanceDue.toLocaleString('en-IN')}`;
+    }
 
     modeEl.value = isActuallyPrepaid ? 'Prepaid' : 'COD';
-    amtEl.value = balanceDue > 0 ? balanceDue : 150;
+    delivEl.value = balanceDue > 0 ? 0 : 150;
+
+    const updateSum = () => {
+      const d = Math.max(0, Math.round(Number(delivEl.value || 0)));
+      const sum = balanceDue + d;
+      if (totalDispEl) totalDispEl.textContent = `₹${sum.toLocaleString('en-IN')}`;
+    };
     const syncWrap = () => {
       wrapEl.style.display = modeEl.value === 'COD' ? 'block' : 'none';
+      updateSum();
     };
+    delivEl.oninput = updateSum;
     modeEl.onchange = syncWrap;
     syncWrap();
 
@@ -2485,10 +2505,11 @@ function _openCreateShiprocketModal(order) {
     confirmBtn.onclick = () => {
       const mode = modeEl.value;
       if (mode === 'COD') {
-        const amt = Math.round(Number(amtEl.value || 0));
+        const d = Math.max(0, Math.round(Number(delivEl.value || 0)));
+        const amt = balanceDue + d;
         if (!amt || amt <= 0) {
-          alert('Please enter a valid COD collection amount greater than ₹0.');
-          amtEl.focus();
+          alert('Total COD collection amount must be greater than ₹0 (or choose Prepaid).');
+          delivEl.focus();
           return;
         }
         close({ paymentMethod: 'COD', collectAmount: amt });
