@@ -1274,7 +1274,8 @@
 
       const codAdvanceFee = codDetails.advance;
       const remainingBalance = codDetails.balance;
-      const paymentMethod = document.getElementById('optOnline').classList.contains('selected') ? 'ONLINE' : 'COD';
+      const selectedPaymentOption = document.getElementById('optOnline').classList.contains('selected') ? 'ONLINE' : 'COD';
+      const paymentMethod = (selectedPaymentOption === 'COD' && remainingBalance === 0) ? 'ONLINE' : selectedPaymentOption;
       const amountToPayNow = paymentMethod === 'COD' ? codAdvanceFee : finalTotal;
 
       try {

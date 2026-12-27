@@ -2415,6 +2415,90 @@ function renderOrdersTable() {
   }
 }
 
+function _openCreateShiprocketModal(order) {
+  return new Promise((resolve) => {
+    let modal = document.getElementById('srCreateOptionsModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'srCreateOptionsModal';
+      modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px;';
+      modal.innerHTML = `
+        <div style="background:#ffffff; border-radius:14px; max-width:440px; width:100%; padding:22px; box-shadow:0 20px 50px rgba(0,0,0,0.25); font-family:inherit;">
+          <h3 style="margin:0 0 6px 0; font-size:1.1rem; font-weight:800; color:#0f172a;">🚀 Create Shiprocket Order</h3>
+          <p id="srCreateModalSub" style="margin:0 0 14px 0; font-size:0.84rem; color:#475569;"></p>
+
+          <div style="margin-bottom:14px;">
+            <label style="display:block; font-size:0.78rem; font-weight:800; color:#334155; text-transform:uppercase; margin-bottom:6px;">Shiprocket Payment Mode</label>
+            <select id="srCreatePayMode" style="width:100%; padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:0.9rem; font-weight:700; color:#0f172a; background:#f8fafc;">
+              <option value="Prepaid">Prepaid (₹0 to collect at delivery)</option>
+              <option value="COD">COD (Collect Delivery Charge / Custom Amount)</option>
+            </select>
+          </div>
+
+          <div id="srCreateCodAmountWrap" style="margin-bottom:16px; display:none; background:#fffbeb; border:1px solid #fcd34d; border-radius:8px; padding:12px;">
+            <label for="srCreateCodAmount" style="display:block; font-size:0.8rem; font-weight:800; color:#92400e; margin-bottom:6px;">Amount to Collect at Delivery (₹)</label>
+            <input type="number" id="srCreateCodAmount" min="1" step="1" placeholder="e.g. 150" style="width:100%; padding:9px 12px; border:1.5px solid #f59e0b; border-radius:6px; font-size:0.95rem; font-weight:800; color:#0f172a; background:#ffffff; box-sizing:border-box;">
+            <div style="font-size:0.75rem; color:#78350f; margin-top:6px;">Enter the exact amount the courier should collect (e.g. Delivery charge or Balance + Delivery charge).</div>
+          </div>
+
+          <div style="display:flex; gap:10px; justify-content:flex-end;">
+            <button type="button" id="srCreateCancelBtn" style="padding:9px 16px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; border-radius:8px; font-weight:700; cursor:pointer;">Cancel</button>
+            <button type="button" id="srCreateConfirmBtn" style="padding:9px 18px; border:none; background:linear-gradient(135deg,#0284c7,#2563eb); color:#ffffff; border-radius:8px; font-weight:800; cursor:pointer;">🚀 Create Order</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+
+    const totalAmt = Number(order.finalTotal || order.totalAmount || order.grandTotal || order.total || order.subtotal || 0);
+    const paidOnline = Number(order.advancePaid || (order.paymentStatus === 'PAID_ONLINE' ? totalAmt : 0));
+    const balanceDue = Number(order.balanceOnDelivery || 0);
+    const isActuallyPrepaid = order.paymentMethod !== 'COD' || order.paymentStatus === 'PAID_ONLINE' || balanceDue <= 0;
+
+    const subEl = document.getElementById('srCreateModalSub');
+    const modeEl = document.getElementById('srCreatePayMode');
+    const wrapEl = document.getElementById('srCreateCodAmountWrap');
+    const amtEl = document.getElementById('srCreateCodAmount');
+    const cancelBtn = document.getElementById('srCreateCancelBtn');
+    const confirmBtn = document.getElementById('srCreateConfirmBtn');
+
+    if (subEl) {
+      subEl.innerHTML = `Order <strong>#${escapeHtml(order.id)}</strong> • Total: <strong>₹${totalAmt.toLocaleString('en-IN')}</strong> • Paid Online: <strong>₹${paidOnline.toLocaleString('en-IN')}</strong>`;
+    }
+
+    modeEl.value = isActuallyPrepaid ? 'Prepaid' : 'COD';
+    amtEl.value = balanceDue > 0 ? balanceDue : 150;
+    const syncWrap = () => {
+      wrapEl.style.display = modeEl.value === 'COD' ? 'block' : 'none';
+    };
+    modeEl.onchange = syncWrap;
+    syncWrap();
+
+    modal.style.display = 'flex';
+
+    const close = (val) => {
+      modal.style.display = 'none';
+      resolve(val);
+    };
+
+    cancelBtn.onclick = () => close(null);
+    confirmBtn.onclick = () => {
+      const mode = modeEl.value;
+      if (mode === 'COD') {
+        const amt = Math.round(Number(amtEl.value || 0));
+        if (!amt || amt <= 0) {
+          alert('Please enter a valid COD collection amount greater than ₹0.');
+          amtEl.focus();
+          return;
+        }
+        close({ paymentMethod: 'COD', collectAmount: amt });
+      } else {
+        close({ paymentMethod: 'Prepaid', collectAmount: 0 });
+      }
+    };
+  });
+}
+
 window.createShiprocketOrder = async function (orderId) {
   const order = adminOrders.find(o => String(o.id) === String(orderId));
   if (!order) {
@@ -2422,8 +2506,10 @@ window.createShiprocketOrder = async function (orderId) {
     return;
   }
 
+  const srChoice = await _openCreateShiprocketModal(order);
+  if (!srChoice) return;
+
   try {
-    alert(`🚀 Initiating Shiprocket Order Creation for ${orderId}...`);
     const token = await getShiprocketToken();
 
     const finalOrderTotal = Number(
@@ -2450,6 +2536,11 @@ window.createShiprocketOrder = async function (orderId) {
         discount: 0
       };
     });
+
+    const finalItems = orderItems.length
+      ? orderItems
+      : [{ name: "Security Equipment", sku: "SEC-1", units: 1, selling_price: finalOrderTotal }];
+    const itemsSubTotal = finalItems.reduce((s, it) => s + (Number(it.selling_price || 0) * Number(it.units || 1)), 0) || finalOrderTotal;
 
     const dateFormatted = new Date().toISOString().replace('T', ' ').substring(0, 16);
 
@@ -2483,14 +2574,23 @@ window.createShiprocketOrder = async function (orderId) {
       billing_email: order.email || order.userEmail || order.customerEmail || "akinfotechtn@gmail.com",
       billing_phone: order.phone || order.custPhone || "9500673207",
       shipping_is_billing: true,
-      order_items: orderItems.length ? orderItems : [{ name: "Security Equipment", sku: "SEC-1", units: 1, selling_price: finalOrderTotal }],
-      payment_method: order.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
-      sub_total: finalOrderTotal,
+      order_items: finalItems,
+      payment_method: srChoice.paymentMethod,
+      sub_total: itemsSubTotal,
       length: 10,
       breadth: 10,
       height: 10,
       weight: 0.5
     };
+
+    if (srChoice.paymentMethod === 'COD') {
+      const targetCollect = srChoice.collectAmount;
+      if (targetCollect < itemsSubTotal) {
+        payload.total_discount = itemsSubTotal - targetCollect;
+      } else if (targetCollect > itemsSubTotal) {
+        payload.shipping_charges = targetCollect - itemsSubTotal;
+      }
+    }
 
     const res = await fetch('/api/shiprocket', {
       method: 'POST',
@@ -2500,12 +2600,14 @@ window.createShiprocketOrder = async function (orderId) {
 
     const resData = await res.json();
     if (res.ok && resData.order_id) {
-      alert(`🎉 Shiprocket Order #${resData.order_id} created successfully! Shipment ID: ${resData.shipment_id}`);
+      alert(`🎉 Shiprocket Order #${resData.order_id} created as ${srChoice.paymentMethod}${srChoice.paymentMethod === 'COD' ? ` (Collect ₹${srChoice.collectAmount})` : ''}! Shipment ID: ${resData.shipment_id}`);
 
       const updateData = {
         shiprocketOrderId: resData.order_id,
         shiprocketShipmentId: resData.shipment_id,
-        shiprocketStatus: 'ORDER_CREATED'
+        shiprocketStatus: 'ORDER_CREATED',
+        shiprocketPaymentMethod: srChoice.paymentMethod,
+        shiprocketCodAmount: srChoice.collectAmount
       };
 
       await DbService.updateOrder(order.id, updateData);
