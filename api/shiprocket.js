@@ -17,7 +17,7 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const { action, email, password, token, payload, shipment_id, courier_id, order_id, pickup_postcode, delivery_postcode, weight, cod } = req.body || {};
+    const { action, email, password, token, payload, shipment_id, courier_id, order_id, pickup_postcode, delivery_postcode, weight, cod, declared_value } = req.body || {};
 
     if (action === 'login') {
       const loginRes = await fetch('https://apiv2.shiprocket.in/v1/external/auth/login', {
@@ -69,11 +69,37 @@ module.exports = async function handler(req, res) {
               headers: { 'Authorization': `Bearer ${authToken}` }
             });
             const byOrderData = await byOrderRes.json();
-            if (byOrderRes.ok && byOrderData?.data?.available_courier_companies) {
+            if (byOrderRes.ok && byOrderData?.data?.available_courier_companies?.length) {
               return res.status(200).json(byOrderData);
             }
+
+            // Fallback: fetch exact order details from Shiprocket so pickup/delivery/weight/cod/declared_value match 100%
+            try {
+              const showRes = await fetch(`https://apiv2.shiprocket.in/v1/external/orders/show/${encodeURIComponent(order_id)}`, {
+                headers: { 'Authorization': `Bearer ${authToken}` }
+              });
+              const showData = await showRes.json();
+              const srOrd = showData?.data;
+              if (showRes.ok && srOrd) {
+                const srPickup = srOrd.pickup_address?.pin_code || pickup_postcode || '600002';
+                const srDelivery = srOrd.customer_pincode || delivery_postcode || '600001';
+                const srWeight = srOrd.shipments?.[0]?.weight || weight || 0.5;
+                const srCod = String(srOrd.payment_method || '').toUpperCase() === 'COD' ? 1 : 0;
+                const srVal = Number(srOrd.total || srOrd.sub_total || declared_value || 0);
+                const exactUrl = `https://apiv2.shiprocket.in/v1/external/courier/serviceability/?pickup_postcode=${srPickup}&delivery_postcode=${srDelivery}&weight=${srWeight}&cod=${srCod}${srVal > 0 ? `&declared_value=${srVal}` : ''}&order_id=${encodeURIComponent(order_id)}`;
+                const exactRes = await fetch(exactUrl, {
+                  headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const exactData = await exactRes.json();
+                if (exactRes.ok && exactData?.data?.available_courier_companies?.length) {
+                  return res.status(200).json(exactData);
+                }
+              }
+            } catch (showErr) {
+              console.warn('Shiprocket orders/show fallback error:', showErr);
+            }
           }
-          const url = `https://apiv2.shiprocket.in/v1/external/courier/serviceability?pickup_postcode=${pickup_postcode || '600002'}&delivery_postcode=${delivery_postcode || '600001'}&weight=${weight || 0.5}&cod=${cod ? 1 : 0}`;
+          const url = `https://apiv2.shiprocket.in/v1/external/courier/serviceability?pickup_postcode=${pickup_postcode || '600002'}&delivery_postcode=${delivery_postcode || '600001'}&weight=${weight || 0.5}&cod=${cod ? 1 : 0}${declared_value ? `&declared_value=${declared_value}` : ''}`;
           const courierRes = await fetch(url, {
             headers: { 'Authorization': `Bearer ${authToken}` }
           });

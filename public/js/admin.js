@@ -2749,6 +2749,7 @@ window.openShiprocketCourierModal = async function (orderId) {
     const pickupPincode = "600002";
     const deliveryPincode = order.pincode || "600001";
     const isCod = (order.shiprocketPaymentMethod ? order.shiprocketPaymentMethod === 'COD' : (order.paymentMethod === 'COD' && Number(order.balanceOnDelivery || 0) > 0)) ? 1 : 0;
+    const declaredVal = Number(order.finalTotal || order.totalAmount || order.grandTotal || order.total || order.subtotal || 0);
 
     const res = await fetch('/api/shiprocket', {
       method: 'POST',
@@ -2760,7 +2761,8 @@ window.openShiprocketCourierModal = async function (orderId) {
         pickup_postcode: pickupPincode,
         delivery_postcode: deliveryPincode,
         weight: 0.5,
-        cod: isCod
+        cod: isCod,
+        declared_value: declaredVal
       })
     });
 
@@ -2771,22 +2773,27 @@ window.openShiprocketCourierModal = async function (orderId) {
       courierContainer.innerHTML = `
         <h4 style="margin-bottom:12px; color:var(--text-dark);">Available Courier Partners (${couriers.length}):</h4>
         <div style="display:flex; flex-direction:column; gap:10px; max-height:360px; overflow-y:auto;">
-          ${couriers.map(c => `
+          ${couriers.map(c => {
+            const baseRate = Number(c.rate || 0);
+            const cov = Number(c.coverage_charges || 0);
+            const totalRate = (baseRate + cov).toFixed(2);
+            return `
             <div style="display:flex; justify-content:space-between; align-items:center; background:#ffffff; border:1px solid #cbd5e1; padding:12px 16px; border-radius:8px;">
               <div>
                 <strong style="color:var(--text-dark); font-size:0.95rem;">${escapeHtml(c.courier_name)}</strong>
                 <div style="font-size:0.8rem; color:var(--text-muted);">
-                  Estimated Delivery: <strong>${escapeHtml(c.etd || '2-4 Days')}</strong> | Rating: ⭐ ${c.rating || '4.5'}
+                  Estimated Delivery: <strong>${escapeHtml(c.etd || '2-4 Days')}</strong> | Rating: ⭐ ${c.rating || '4.5'}${cov > 0 ? ` | 🛡️ Secure: ₹${cov.toFixed(2)}` : ''}
                 </div>
               </div>
               <div style="display:flex; align-items:center; gap:16px;">
-                <div style="font-size:1.1rem; font-weight:800; color:var(--accent-cyan);">₹${c.rate}</div>
+                <div style="font-size:1.1rem; font-weight:800; color:var(--accent-cyan);">₹${totalRate}</div>
                 <button class="hero-btn" style="padding:6px 14px; font-size:0.8rem;" onclick="bookShiprocketCourier('${order.id}', '${c.courier_company_id}', '${escapeHtml(c.courier_name)}')">
                   🚚 Book & Assign AWB
                 </button>
               </div>
             </div>
-          `).join('')}
+          `;
+          }).join('')}
         </div>
       `;
     } else {
