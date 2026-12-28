@@ -2512,9 +2512,9 @@ function _openCreateShiprocketModal(order) {
           delivEl.focus();
           return;
         }
-        close({ paymentMethod: 'COD', collectAmount: amt });
+        close({ paymentMethod: 'COD', deliveryCharge: d, paidOnline: paidOnline, collectAmount: amt });
       } else {
-        close({ paymentMethod: 'Prepaid', collectAmount: 0 });
+        close({ paymentMethod: 'Prepaid', deliveryCharge: 0, paidOnline: paidOnline, collectAmount: 0 });
       }
     };
   });
@@ -2559,9 +2559,21 @@ window.createShiprocketOrder = async function (orderId) {
     });
 
     const finalItems = orderItems.length
-      ? orderItems
-      : [{ name: "Security Equipment", sku: "SEC-1", units: 1, selling_price: finalOrderTotal }];
-    const itemsSubTotal = finalItems.reduce((s, it) => s + (Number(it.selling_price || 0) * Number(it.units || 1)), 0) || finalOrderTotal;
+      ? [...orderItems]
+      : [{ name: "Security Equipment", sku: "SEC-1", units: 1, selling_price: finalOrderTotal, discount: 0 }];
+    let itemsSubTotal = finalItems.reduce((s, it) => s + (Number(it.selling_price || 0) * Number(it.units || 1)), 0) || finalOrderTotal;
+
+    const deliveryCharge = srChoice.paymentMethod === 'COD' ? Math.max(0, Math.round(Number(srChoice.deliveryCharge || 0))) : 0;
+    if (srChoice.paymentMethod === 'COD' && deliveryCharge > 0) {
+      finalItems.push({
+        name: "Shipping / Delivery Charges",
+        sku: "SHIPPING-FEE",
+        units: 1,
+        selling_price: deliveryCharge,
+        discount: 0
+      });
+      itemsSubTotal += deliveryCharge;
+    }
 
     const dateFormatted = new Date().toISOString().replace('T', ' ').substring(0, 16);
 
@@ -2598,6 +2610,7 @@ window.createShiprocketOrder = async function (orderId) {
       order_items: finalItems,
       payment_method: srChoice.paymentMethod,
       sub_total: itemsSubTotal,
+      shipping_charges: 0,
       length: 10,
       breadth: 10,
       height: 10,
@@ -2605,11 +2618,10 @@ window.createShiprocketOrder = async function (orderId) {
     };
 
     if (srChoice.paymentMethod === 'COD') {
-      const targetCollect = srChoice.collectAmount;
-      if (targetCollect < itemsSubTotal) {
-        payload.total_discount = itemsSubTotal - targetCollect;
-      } else if (targetCollect > itemsSubTotal) {
-        payload.shipping_charges = targetCollect - itemsSubTotal;
+      const targetCollect = Math.max(1, Math.round(Number(srChoice.collectAmount || 0)));
+      const partialPaid = Math.max(0, itemsSubTotal - targetCollect);
+      if (partialPaid > 0 && partialPaid < itemsSubTotal) {
+        payload.partial_cod_collected = partialPaid;
       }
     }
 
