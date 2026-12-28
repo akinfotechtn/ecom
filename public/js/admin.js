@@ -2435,6 +2435,17 @@ function _openCreateShiprocketModal(order) {
             </select>
           </div>
 
+          <div style="margin-bottom:12px; display:flex; gap:8px; align-items:flex-end;">
+            <div style="flex:0 0 110px;">
+              <label for="srCreateWeight" style="display:block; font-size:0.75rem; font-weight:800; color:#334155; text-transform:uppercase; margin-bottom:4px;">Weight (kg)</label>
+              <input type="number" id="srCreateWeight" min="0.1" step="0.1" value="0.5" style="width:100%; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:0.88rem; font-weight:700; color:#0f172a; box-sizing:border-box;">
+            </div>
+            <button type="button" id="srCreateCheckRatesBtn" style="flex:1; padding:9px 12px; border:1.5px solid #0284c7; background:#f0f9ff; color:#0369a1; border-radius:8px; font-size:0.84rem; font-weight:800; cursor:pointer;">
+              🔍 Check Live Courier Rates
+            </button>
+          </div>
+          <div id="srCreateRatesPreview" style="display:none; margin-bottom:12px; max-height:150px; overflow-y:auto; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:8px; font-size:0.8rem;"></div>
+
           <div id="srCreateCodAmountWrap" style="margin-bottom:16px; display:none; background:#fffbeb; border:1px solid #fcd34d; border-radius:8px; padding:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:0.84rem; color:#78350f;">
               <span>Balance Payable (Auto):</span>
@@ -2464,6 +2475,9 @@ function _openCreateShiprocketModal(order) {
 
     const subEl = document.getElementById('srCreateModalSub');
     const modeEl = document.getElementById('srCreatePayMode');
+    const weightEl = document.getElementById('srCreateWeight');
+    const checkRatesBtn = document.getElementById('srCreateCheckRatesBtn');
+    const ratesPreviewEl = document.getElementById('srCreateRatesPreview');
     const wrapEl = document.getElementById('srCreateCodAmountWrap');
     const balDispEl = document.getElementById('srCreateBalanceDisplay');
     const delivEl = document.getElementById('srCreateDeliveryCharge');
@@ -2479,7 +2493,10 @@ function _openCreateShiprocketModal(order) {
     }
 
     modeEl.value = isActuallyPrepaid ? 'Prepaid' : 'COD';
+    weightEl.value = 0.5;
     delivEl.value = balanceDue > 0 ? 0 : 150;
+    ratesPreviewEl.style.display = 'none';
+    ratesPreviewEl.innerHTML = '';
 
     const updateSum = () => {
       const d = Math.max(0, Math.round(Number(delivEl.value || 0)));
@@ -2494,6 +2511,52 @@ function _openCreateShiprocketModal(order) {
     modeEl.onchange = syncWrap;
     syncWrap();
 
+    checkRatesBtn.onclick = async () => {
+      const w = Math.max(0.1, Number(weightEl.value || 0.5));
+      const isCodCheck = modeEl.value === 'COD' ? 1 : 0;
+      const declVal = totalAmt + (isCodCheck ? Math.max(0, Math.round(Number(delivEl.value || 0))) : 0);
+      ratesPreviewEl.style.display = 'block';
+      ratesPreviewEl.innerHTML = '<div style="color:#0369a1; font-weight:700; padding:4px;">⏳ Fetching live Shiprocket rates...</div>';
+      try {
+        const token = await getShiprocketToken();
+        const res = await fetch('/api/shiprocket', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'get_couriers',
+            token,
+            pickup_postcode: '600002',
+            delivery_postcode: order.pincode || '600001',
+            weight: w,
+            cod: isCodCheck,
+            declared_value: declVal
+          })
+        });
+        const data = await res.json();
+        const list = data?.data?.available_courier_companies || [];
+        if (!list.length) {
+          ratesPreviewEl.innerHTML = `<div style="color:#dc2626;">No couriers available for pincode ${escapeHtml(order.pincode || '')}.</div>`;
+          return;
+        }
+        const sorted = [...list].sort((a, b) => (Number(a.rate || 0) + Number(a.coverage_charges || 0)) - (Number(b.rate || 0) + Number(b.coverage_charges || 0)));
+        ratesPreviewEl.innerHTML = `
+          <div style="font-weight:800; color:#334155; margin-bottom:6px;">Live Rates (${modeEl.value}, ${w}kg) — Click a rate to use:</div>
+          ${sorted.slice(0, 6).map(c => {
+            const totalRate = Number(c.rate || 0) + Number(c.coverage_charges || 0);
+            const rounded = Math.ceil(totalRate);
+            return `
+              <div onclick="if(document.getElementById('srCreatePayMode').value==='COD'){var d=document.getElementById('srCreateDeliveryCharge'); d.value=${rounded}; d.dispatchEvent(new Event('input'));}" style="display:flex; justify-content:space-between; align-items:center; padding:5px 8px; margin-bottom:4px; background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; cursor:pointer;">
+                <span style="color:#0f172a; font-weight:700;">${escapeHtml(c.courier_name)} <span style="color:#64748b; font-weight:400;">(${escapeHtml(c.etd || '')})</span></span>
+                <strong style="color:#0284c7;">₹${totalRate.toFixed(2)}</strong>
+              </div>
+            `;
+          }).join('')}
+        `;
+      } catch (e) {
+        ratesPreviewEl.innerHTML = `<div style="color:#dc2626;">Failed to fetch rates: ${escapeHtml(e.message)}</div>`;
+      }
+    };
+
     modal.style.display = 'flex';
 
     const close = (val) => {
@@ -2504,6 +2567,7 @@ function _openCreateShiprocketModal(order) {
     cancelBtn.onclick = () => close(null);
     confirmBtn.onclick = () => {
       const mode = modeEl.value;
+      const w = Math.max(0.1, Number(weightEl.value || 0.5));
       if (mode === 'COD') {
         const d = Math.max(0, Math.round(Number(delivEl.value || 0)));
         const amt = balanceDue + d;
@@ -2512,9 +2576,9 @@ function _openCreateShiprocketModal(order) {
           delivEl.focus();
           return;
         }
-        close({ paymentMethod: 'COD', deliveryCharge: d, paidOnline: paidOnline, collectAmount: amt });
+        close({ paymentMethod: 'COD', deliveryCharge: d, paidOnline: paidOnline, collectAmount: amt, weight: w });
       } else {
-        close({ paymentMethod: 'Prepaid', deliveryCharge: 0, paidOnline: paidOnline, collectAmount: 0 });
+        close({ paymentMethod: 'Prepaid', deliveryCharge: 0, paidOnline: paidOnline, collectAmount: 0, weight: w });
       }
     };
   });
@@ -2617,7 +2681,7 @@ window.createShiprocketOrder = async function (orderId) {
       length: 10,
       breadth: 10,
       height: 10,
-      weight: 0.5
+      weight: srChoice.weight || 0.5
     };
 
     if (srChoice.paymentMethod === 'COD') {
