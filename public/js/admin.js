@@ -2592,8 +2592,11 @@ window.createShiprocketOrder = async function (orderId) {
     if (!city) city = "Chennai";
     if (!state) state = "Tamil Nadu";
 
+    const attemptNum = Number(order.shiprocketAttemptCount || 0);
+    const srOrderRef = attemptNum > 0 ? `${order.id}-R${attemptNum}` : order.id;
+
     const payload = {
-      order_id: order.id,
+      order_id: srOrderRef,
       order_date: dateFormatted,
       pickup_location: adminSettings.shiprocket?.pickupLocation || "Primary",
       billing_customer_name: firstName,
@@ -2691,12 +2694,14 @@ window.reverseShiprocketOrder = async function (orderId) {
       }
     }
 
+    const nextAttempt = Number(order.shiprocketAttemptCount || 0) + 1;
     const resetData = {
       shiprocketOrderId: null,
       shiprocketShipmentId: null,
       awbCode: null,
       courierName: null,
-      shiprocketStatus: null
+      shiprocketStatus: null,
+      shiprocketAttemptCount: nextAttempt
     };
 
     await DbService.updateOrder(order.id, resetData);
@@ -2707,6 +2712,7 @@ window.reverseShiprocketOrder = async function (orderId) {
     delete order.awbCode;
     delete order.courierName;
     delete order.shiprocketStatus;
+    order.shiprocketAttemptCount = nextAttempt;
 
     renderOrdersTable();
     alert(`✅ Shiprocket Order #${srOrderId} reversed and reset successfully for ${orderId}! You can now create a new Shiprocket order whenever you are ready.`);
